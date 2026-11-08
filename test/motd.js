@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-motd-'));
-Object.assign(process.env, { HP_MOTD_D: T + '/update-motd.d', HP_MOTD_CONF: T + '/etc/hostpanel/motd', HP_MOTD_STATE: T + '/etc/hostpanel/motd-disabled' });
+Object.assign(process.env, { HP_MOTD_D: T + '/update-motd.d', HP_MOTD_CONF: T + '/etc/hostpanel/motd', HP_MOTD_STATE: T + '/etc/hostpanel/motd-disabled', HP_MOTD_URL: T + '/etc/hostpanel/panel-url' });
 const m = require('../lib/motd');
 
 // the banner: aligned, and containing the requested text
@@ -18,10 +18,22 @@ assert.ok(m.BANNER.includes('* Website:         https://www.khadkakiran.com.np\n
 assert.match(m.install(), /installed/);
 const script = T + '/update-motd.d/00-hostpanel';
 assert.equal(fs.statSync(script).mode & 0o777, 0o755); assert.equal(fs.readFileSync(T + '/etc/hostpanel/motd', 'utf8'), m.BANNER);
-let r = spawnSync(script, { encoding: 'utf8' }); assert.equal(r.status, 0); assert.equal(r.stdout, m.BANNER);
+let r = spawnSync(script, { encoding: 'utf8' }); assert.equal(r.status, 0); assert.equal(r.stdout, m.BANNER.replace('{{panel_url}}', '(not available yet)'), 'before the panel has written its address');
+assert.ok(m.BANNER.includes('* HostPanel:       {{panel_url}}\n* HostPanel CLI:   hostpanel-cli\n'), 'panel address and CLI lines, aligned like the others');
+assert.equal(m.setPanelUrl('https://203.0.113.7:8443'), true); assert.equal(m.setPanelUrl('https://203.0.113.7:8443'), false, 'unchanged value is not rewritten');
+r = spawnSync(script, { encoding: 'utf8' }); assert.equal(r.stdout, m.BANNER.replace('{{panel_url}}', 'https://203.0.113.7:8443'), 'address filled in at login');
+m.setPanelUrl('https://server.example.com'); assert.match(spawnSync(script, { encoding: 'utf8' }).stdout, /\* HostPanel:       https:\/\/server\.example\.com\n/, 'follows a change to a panel domain');
+for (const bad of ['http://x.com', 'https://x.com/path', 'https://a b.com', 'https://x.com;rm -rf /', '']) assert.throws(() => m.setPanelUrl(bad), /not a panel address/);
+fs.writeFileSync(T + '/etc/hostpanel/panel-url', 'https://x.com|&$(id)`id`\\n;rm -rf /\n');
+{ const out = spawnSync(script, { encoding: 'utf8' }).stdout, line = out.split('\n').find((l) => l.startsWith('* HostPanel:'));
+  assert.match(line, /^\* HostPanel: +[A-Za-z0-9.:\/_-]+$/, 'a tampered address file can only ever print safe characters');
+  assert.ok(!/[|&$`();\\]/.test(line)); }
+m.setPanelUrl('https://203.0.113.7:8443');
 assert.equal(spawnSync('sh', ['-n', script]).status, 0);
 // run-parts is what pam_motd uses on Ubuntu
-if (spawnSync('which', ['run-parts']).status === 0) { r = spawnSync('run-parts', [T + '/update-motd.d'], { encoding: 'utf8' }); assert.equal(r.stdout, m.BANNER, 'run-parts output'); }
+if (spawnSync('which', ['run-parts']).status === 0) { r = spawnSync('run-parts', [T + '/update-motd.d'], { encoding: 'utf8' }); assert.equal(r.stdout, m.BANNER.replace('{{panel_url}}', 'https://203.0.113.7:8443'), 'run-parts output'); }
+// upgrade: an UNEDITED old default gets the new lines, an edited one is never touched
+fs.writeFileSync(T + '/etc/hostpanel/motd', m.OLD_DEFAULT); assert.match(m.install(), /added the panel address/); assert.equal(fs.readFileSync(T + '/etc/hostpanel/motd', 'utf8'), m.BANNER);
 // a user-edited text survives re-install (upgrade), and a missing text file never breaks login
 fs.writeFileSync(T + '/etc/hostpanel/motd', 'my own banner\n'); assert.match(m.install(), /kept your edited/);
 assert.equal(spawnSync(script, { encoding: 'utf8' }).stdout, 'my own banner\n');

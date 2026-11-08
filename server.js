@@ -1,5 +1,5 @@
 'use strict';
-// HostPanel 1.0.10 - web server and pages.
+// HostPanel 1.0.11 - web server and pages.
 const express = require('express');
 const session = require('express-session');
 const https = require('https');
@@ -121,14 +121,14 @@ const auth = (req, res, next) => {
     // client logins: default deny. The page must be on the allowlist AND any website named in the request must be theirs.
     if (!access.customerAllowed(req.method, req.path)) return forbidden(req, res);
     const me = d.users.find((x) => x.id === req.session.uid);
-    if (tf.pending(req, d) && !tf.pendingAllowed(req)) { req.session.flash = { t: 'err', m: 'Set up two-factor authentication to continue.' }; if (req.method === 'PUT') req.resume(); return res.redirect('/account'); }
+    if (tf.pending(req, d) && !tf.pendingAllowed(req)) { req.session.flash = { t: 'err', m: me && me.mustChange ? 'Please choose a new password first.' : 'Set up two-factor authentication to continue.' }; if (req.method === 'PUT') req.resume(); return res.redirect('/account'); }
     if (me && me.mustChange && req.path !== '/account' && req.path !== '/logout') { req.session.flash = { t: 'err', m: 'Please choose a new password first.' }; return res.redirect('/account'); }
     const actor = actorOf(req);
     for (const dom of access.domainsIn(req)) { const s = d.sites.find((x) => x.domain === dom); if (!s || !tenancy.owns(actor, s)) { if (req.method === 'PUT') req.resume(); return res.status(404).send('Not found'); } }
     for (const dom of access.domainsIn(req)) { const s = d.sites.find((x) => x.domain === dom); if (s && s.suspended) { if (req.method === 'PUT') req.resume(); req.session.flash = { t: 'err', m: dom + ' is suspended. Please contact your provider.' }; return req.method === 'GET' ? res.redirect('/sites') : res.status(403).send('Suspended'); } }
     return next();
   }
-  if (tf.pending(req, d) && !tf.pendingAllowed(req)) { req.session.flash = { t: 'err', m: 'Set up two-factor authentication to continue.' }; if (req.method === 'PUT') req.resume(); return res.redirect('/account'); }
+  if (tf.pending(req, d) && !tf.pendingAllowed(req)) { req.session.flash = { t: 'err', m: d.admin.mustChange ? 'Please change the default password first.' : 'Set up two-factor authentication to continue.' }; if (req.method === 'PUT') req.resume(); return res.redirect('/account'); }
   if (d.admin.mustChange && !req.path.startsWith('/account') && req.path !== '/logout') { req.session.flash = { t: 'err', m: 'Please change the default password first.' }; return res.redirect('/account'); }
   next();
 };
@@ -161,8 +161,8 @@ app.get('/login', (req, res) => {
   if (req.session.user) return res.redirect('/');
   page(req, res, 'Sign in', '<div class="login"><div class="logo">' + svg('logo') + '</div><h1>Sign in to HostPanel</h1><p class="sub">Manage your server and websites.</p>' +
     '<form method="post" action="/login" data-nolock>' + csrf(req) +
-    field('Username', '<input name="user" autocomplete="username" required autofocus>') + field('Password', '<input name="pass" type="password" autocomplete="current-password" required>') +
-    field('Authenticator code', '<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6 digits (first sign-in: leave empty)">', 'Two-factor authentication is required. The first time you sign in you will be asked to set it up.') + '<button>Sign in</button></form><p class="sub"><a href="/forgot">Forgot password?</a></p></div>' +
+    field('Username', '<input name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>') + field('Password', '<input name="pass" type="password" autocomplete="current-password" required>') +
+    field('Authenticator code', '<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6 digits">', 'Once two-factor authentication is set up, every sign-in needs the current 6-digit code. Leave this empty only on your very first sign-in. A code works once: if you just used it, wait for the next one.') + '<button>Sign in</button></form><p class="sub"><a href="/forgot">Forgot password?</a></p></div>' +
     '<div class="facts"><span>v' + VERSION + '</span><span>HTTPS only</span><span>2FA required</span></div>', { bare: true });
 });
 app.post('/login', (req, res) => {
@@ -176,15 +176,20 @@ app.post('/login', (req, res) => {
   if (rec.length >= 5 || (gfails.length >= 25 && !known)) { req.session.flash = { t: 'err', m: 'Too many failed attempts. Try again in 15 minutes.' }; return res.redirect('/login'); }
   const name = String(req.body.user || '');
   const isAdmin = safeEq(name, d.admin.user);
-  let ok, client = null, tfSecret = null, tfRec = null;
-  if (isAdmin) { ok = bcrypt.compareSync(String(req.body.pass || ''), d.admin.hash); tfSecret = d.admin.totp; tfRec = d.admin; }
-  else { client = U.authenticate(name, req.body.pass); ok = !!client; if (client) { tfSecret = client.totpSecret; tfRec = client; } }
+  let ok, client = null, tfSecret = null, tfRec = null, why = '';
+  if (isAdmin) { ok = bcrypt.compareSync(String(req.body.pass || ''), d.admin.hash); if (!ok) why = 'wrong password'; tfSecret = d.admin.totp; tfRec = d.admin; }
+  else {
+    client = U.authenticate(name, req.body.pass); ok = !!client; if (client) { tfSecret = client.totpSecret; tfRec = client; }
+    else { const known = U.findByName(d, name); why = !known ? 'unknown username' : known.active === false ? 'login is disabled' : 'wrong password'; }
+  }
   // Every login must present a valid authenticator code once it has one. A login without one yet is taken straight to
   // the setup page and can open nothing else (see auth()).
-  if (ok && tfSecret) ok = c.totpCheck(tfSecret, req.body.code, tfRec);
+  let replay = false;
+  if (ok && tfSecret) { const st = c.totpState(tfSecret, req.body.code, tfRec); ok = st === 'ok'; if (!ok) { replay = st === 'replay'; why = st === 'replay' ? 'authenticator code already used' : st === 'missing' ? 'no authenticator code given' : 'wrong authenticator code'; } }
   if (!ok) {
-    rec.push(now); gfails.push(now); c.authFail(req, req.body.user); audit(req, 'LOGIN_FAIL', '');
-    req.session.flash = { t: 'err', m: 'Invalid credentials' }; return res.redirect('/login');
+    rec.push(now); gfails.push(now); c.authFail(req, req.body.user);
+    audit(req, 'LOGIN_FAIL', String(name).replace(/[^\w.-]/g, '').slice(0, 32) + ': ' + why); // the reason is for the administrator's Audit Log only
+    req.session.flash = { t: 'err', m: replay ? 'That authenticator code was already used. Wait for the next code (up to 30 seconds) and try again.' : 'Sign-in failed. Check the username, the password and the 6-digit code from your authenticator app.' }; return res.redirect('/login');
   }
   fails.delete(ipa);
   if (isAdmin) { d.admin.knownIps = [ipa].concat(d.admin.knownIps.filter((x) => x !== ipa)).slice(0, 20); save(d); }
@@ -200,6 +205,10 @@ app.post('/logout', (req, res) => { audit(req, 'LOGOUT', ''); req.session.destro
 /* ================= dashboard ================= */
 const warmCaches = () => { try { sys.pendingUpdates(true); sys.securityChecks(true); } catch (e) {} };
 setTimeout(warmCaches, 8000).unref();
+// SSH login banner: keep the panel address shown there current (panel domain when set, else server IP and port).
+const motdLib = require('./lib/motd');
+const syncMotdUrl = () => { if (!IS_ROOT && !process.env.HP_MOTD_URL) return; try { const st = load().settings, url = st.panelSsl && st.panelDomain ? 'https://' + st.panelDomain : st.ip ? 'https://' + st.ip + ':' + PORT : ''; if (url) motdLib.setPanelUrl(url); } catch (e) {} };
+setTimeout(syncMotdUrl, 3000).unref(); c.every(60000, syncMotdUrl);
 c.every(600000, warmCaches);
 const sslBadge = (s) => {
   if (!s.ssl) return s.autoSsl ? badge('SSL pending', 'info') : badge('No SSL', 'warn');
@@ -569,12 +578,15 @@ require('./lib/routes/apikeys')(Object.assign({ billing }, ctx));
 mailCardFn = require('./lib/routes/reset')(Object.assign({ ui, bcrypt }, ctx)).mailCard;
 
 /* ================= account (a client only changes their own password) ================= */
+const clientPwForm = (req) => '<form method="post" action="/account" data-nolock>' + csrf(req) +
+  '<div class="fgrid">' + field('Current password', '<input type="password" name="current" autocomplete="current-password" required>') + field('New password', '<input type="password" name="password" minlength="12" autocomplete="new-password" required>', 'At least 12 characters. Do not start or end it with a space.') + field('Repeat new password', '<input type="password" name="again" minlength="12" autocomplete="new-password" required>') + '</div><button>Change password</button></form>';
 app.get('/account', auth, (req, res, next) => {
   if (!isClient(req)) return next();
-  const me = load().users.find((x) => x.id === req.session.uid);
+  const d = load(), me = d.users.find((x) => x.id === req.session.uid);
+  const wz = tf.wizard(req, d, { mustChange: !!me.mustChange, passwordForm: clientPwForm(req) }); // first sign-in: one step at a time
+  if (wz) return page(req, res, 'Account setup', wz);
   page(req, res, 'Account', '<div class="card section"><h2>Your account</h2><dl class="kv"><dt>Username</dt><dd class="mono">' + esc(me.username) + '</dd><dt>Email</dt><dd>' + esc(me.email) + '</dd></dl></div>' +
-    '<div class="card section"><h2>Change password</h2>' + (me.mustChange ? '<p>' + badge('Required', 'warn') + ' Please choose a new password before you continue.</p>' : '') + '<form method="post" action="/account" data-nolock>' + csrf(req) +
-    '<div class="fgrid">' + field('Current password', '<input type="password" name="current" autocomplete="current-password" required>') + field('New password', '<input type="password" name="password" minlength="12" autocomplete="new-password" required>', 'At least 12 characters.') + field('Repeat new password', '<input type="password" name="again" minlength="12" autocomplete="new-password" required>') + '</div><button>Change password</button></form></div>' + tf.card(req, load()));
+    '<div class="card section"><h2>Change password</h2>' + clientPwForm(req) + '</div>' + tf.card(req, d));
 });
 app.post('/account', auth, (req, res, next) => {
   if (!isClient(req)) return next();
@@ -585,10 +597,10 @@ app.post('/account', auth, (req, res, next) => {
     if (String(req.body.password) !== String(req.body.again)) throw new Error('The new passwords do not match');
     if (String(req.body.password) === String(req.body.current)) throw new Error('Choose a password you have not used');
     req.session.sv = U.setPassword(me.id, req.body.password, false);
-    req.session.flash = { t: 'ok', m: 'Password changed' };
+    req.session.flash = { t: 'ok', m: tf.pending(req, load()) ? 'Password changed. One more step: set up two-factor authentication.' : 'Password changed' };
   } catch (e) { ok = false; req.session.flash = { t: 'err', m: errMsg(e) }; }
   audit(req, 'ACCOUNT_PASSWORD' + (ok ? '' : ' FAILED'), '');
-  res.redirect(ok ? '/' : '/account');
+  res.redirect(ok && !tf.pending(req, load()) ? '/' : '/account');
 });
 /* ================= account routes (extracted module) ================= */
 require('./lib/routes/account')({ app, auth, page, csrf, esc, badge, fbtn, field, rand, c, sys, load, save, bcrypt, wrap, audit, tf });

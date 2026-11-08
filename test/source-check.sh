@@ -13,6 +13,8 @@ node --check lib/routes/account.js
 for f in lib/routes/*.js lib/mail.js lib/dbs.js lib/pma.js lib/runtime.js lib/tools.js lib/access.js lib/users.js; do node --check "$f"; done
 node --check lib/siteexec.js
 node --check lib/billing.js
+node --check lib/qr.js
+node --check lib/passwords.js
 node --check lib/openapi.js
 node --check lib/motd.js
 for f in lib/apps/*.js; do node --check "$f"; done
@@ -26,8 +28,8 @@ node test/template-check.js
 node test/nginx-template-smoke.js
 node test/username-validation.js
 bash -n install.sh
-for t in apps-engine apps-handlers apps-download apps-e2e motd v104-units clients-e2e mail-starttls reset-e2e billing-api; do grep -q "test/$t.js" package.json; done
-grep -q '"version": "1.0.10"' package.json
+for t in apps-engine apps-handlers apps-download apps-e2e motd v104-units clients-e2e mail-starttls reset-e2e billing-api qr passwords; do grep -q "test/$t.js" package.json; done
+grep -q '"version": "1.0.11"' package.json
 grep -q "app.post('/account/username'" lib/routes/account.js
 grep -q "type === 'static'" lib/sites.js
 grep -q 'site-static.tpl' lib/sites.js
@@ -53,3 +55,7 @@ test -s public/fonts/LICENSES.txt
 ! grep -Eqi 'font-family:[^;]*\b(Roboto|Arial|Fraunces|Instrument)\b' public/app.css
 ! grep -Eqi 'linear-gradient\([^)]*(#7c5cff|#8b5cf6|violet|indigo|purple)' public/app.css
 ! grep -q 'box-shadow:[^;]*,' public/app.css
+grep -q 'wizard' lib/twofa.js
+grep -q 'panel_url' lib/motd.js
+grep -q 'totpState' lib/core.js
+! grep -q "Invalid credentials" server.js

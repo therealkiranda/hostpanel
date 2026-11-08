@@ -103,18 +103,23 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   /* ---------- sign in with the generated password ---------- */
   const pass0 = /Panel password: (\S+)/.exec(fs.readFileSync(CRED, 'utf8'))[1];
   r = await login(A, 'admin', 'wrong-password'); assert.equal(r.headers.location, '/login');
-  assert.match((await flashOf(A, '/login')).flash, /Invalid credentials/);
+  assert.match((await flashOf(A, '/login')).flash, /Sign-in failed/);
   assert.match(fs.readFileSync(T + '/auth.log', 'utf8'), /LOGIN_FAIL ip=127\.0\.0\.1 user=admin/);
   r = await login(A, 'admin', pass0); assert.equal(r.headers.location, '/');
   r = await call('GET', '/', { jar: A }); assert.equal(r.status, 302); assert.equal(r.headers.location, '/account', 'must change the default password first');
+  assert.match((await call('GET', '/account', { jar: A })).text, /Please change the default password first/, 'the banner names the step the person is on (not the 2FA step)');
   const B = jar(); r = await login(B, 'admin', pass0); assert.equal(r.headers.location, '/');
 
   /* ---------- password change: strong rule, credentials file removed, other sessions signed out ---------- */
   assert.match((await post(A, '/account', { cur: pass0, nw: 'short' })).headers.location, /account/);
   assert.match((await flashOf(A, '/account')).flash, /12-200 characters/);
+  { const w1 = (await call('GET', '/account', { jar: A })).text; assert.ok(w1.includes('Step 1 of 2') && w1.includes('name="cur"') && !w1.includes('id="tk"'), 'administrator first sign-in: step 1 only');
+    await post(A, '/account', { cur: pass0, nw: 'Some-Other-Pass-1234 ', again: 'Some-Other-Pass-1234 ' }); assert.match((await flashOf(A, '/account')).flash, /must not start or end with a space/);
+    await post(A, '/account', { cur: pass0, nw: 'Some-Other-Pass-1234', again: 'Some-Other-Pass-1235' }); assert.match((await flashOf(A, '/account')).flash, /do not match/); }
   const pass1 = 'a-much-longer-password-1';
   await post(A, '/account', { cur: pass0, nw: pass1 });
   assert.match((await flashOf(A, '/account')).flash, /Password updated/);
+  { const w2 = (await call('GET', '/account', { jar: A })).text; assert.ok(w2.includes('Step 2 of 2') && w2.includes('id="tk"') && /<div class="qr"><svg/.test(w2), 'administrator step 2 shows the QR code and the key'); }
   // two-factor is mandatory: until the authenticator is set up nothing but the Account page opens
   r = await call('GET', '/sites', { jar: A }); assert.equal(r.headers.location, '/account', 'pages are closed until 2FA is set up');
   r = await call('POST', '/backups/site', { jar: A, form: { _csrf: csrfOf((await call('GET', '/account', { jar: A })).text), domain: 'x.example' } }); assert.equal(r.headers.location, '/account', 'actions are closed too');

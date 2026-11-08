@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.0.10
+# 🚀 HostPanel 1.0.11
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -232,6 +232,16 @@ sudo bash install.sh
 ## 🧪 Testing & Verification Note
 
 This release has undergone extensive dry-run verification (form validations, session handling, path traversal/symlink attack prevention, error rollbacks, and Nginx syntax verification). Server-level dependencies requiring live internet environments (Let's Encrypt validation, SFTP chroot jails, runtime PHP-FPM pools) should be validated on a test VPS or snapshot before production deployment.
+
+## Version 1.0.11
+- **First sign-in is now one step at a time, for the administrator and for clients.** Step 1: choose a new password. Step 2: set up two-factor authentication, with a **QR code** to scan (the key and an "open in my authenticator app" button are still there for people who cannot scan). Step 2 cannot be started before step 1, and on success the person lands on the dashboard. The QR code is drawn by the panel itself as inline SVG (`lib/qr.js`, no library, no external service, the strict CSP is unchanged) and was decoded back with OpenCV for every version it can produce.
+- **"Invalid credentials" no longer hides the real problem.**
+  - Passwords that **start or end with a space** are refused where they are set (administrator, client, reset link, billing API) with a clear message. Phone keyboards often add a trailing space after a suggestion; the person then types the password without it and is locked out. Spaces inside a passphrase are still fine.
+  - A correct authenticator code that was **already used** (for example the one you just typed to turn 2FA on) now says so and asks you to wait for the next code, instead of the generic message. This can only be reached by someone who already holds the secret.
+  - Every failed sign-in now records its reason in the **Audit Log** (unknown username, wrong password, login disabled, no code, wrong code, code already used). The sign-in page itself still does not say which part was wrong.
+  - Username fields no longer auto-capitalise or auto-correct on phones.
+- **SSH login banner shows the panel address and the CLI**, like CloudPanel: `{{panel_url}}` is filled in at every login (panel domain when set, otherwise server IP and port) from `/etc/hostpanel/panel-url`, which the panel keeps current. An unedited 1.0.10 banner is upgraded automatically; a banner you edited is never touched, and you can add the same `{{panel_url}}` line to it.
+- New tests: `test/qr.js`, `test/passwords.js`; the client, administrator and banner tests cover the new flow.
 
 ## Version 1.0.10
 - **Fix: duplicate "Install WordPress" button.** The website page offered **Install WordPress** (or Laravel) even when it was already installed in the site root. It is now hidden once the application is there; for WordPress the button becomes **Install another WordPress in a sub-folder**. The server-side check that refuses a second install in the same place is unchanged.

@@ -118,18 +118,33 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   r = await login(C, 'kiran', 'wrong-password-123'); assert.equal(r.headers.location, '/login');
   r = await login(C, 'kiran', 'Client-Pass-12345'); assert.equal(r.headers.location, '/');
   r = await call('GET', '/', { jar: C }); assert.equal(r.headers.location, '/account', 'forced password change');
+  { const wz = (await call('GET', '/account', { jar: C })).text;
+    assert.ok(wz.includes('Step 1 of 2') && wz.includes('name="current"'), 'first sign-in shows step 1: the password');
+    assert.ok(!wz.includes('id="tk"') && !wz.includes('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '), 'the authenticator is NOT shown yet (one thing at a time)');
+    const t0 = csrfOf(wz);
+    await call('POST', '/account/2fa/start', { jar: C, form: { _csrf: t0 } }); assert.match((await flashOf(C, '/account')).flash, /new password first/, 'step 2 cannot be started before step 1');
+    await call('POST', '/account/2fa/enable', { jar: C, form: { _csrf: t0, code: '123456' } }); assert.match((await flashOf(C, '/account')).flash, /new password first/); }
   r = await call('GET', '/sites', { jar: C }); assert.equal(r.headers.location, '/account');
   const cpost = async (url, form) => { const t = csrfOf((await call('GET', '/account', { jar: C })).text); return call('POST', url, { jar: C, form: Object.assign({ _csrf: t }, form) }); };
   await cpost('/account', { current: 'Client-Pass-12345', password: 'Client-Pass-12345', again: 'Client-Pass-12345' });
   assert.match((await flashOf(C, '/account')).flash, /not used/);
-  await cpost('/account', { current: 'Client-Pass-12345', password: 'My-New-Client-Pass-9', again: 'My-New-Client-Pass-9' });
+  await cpost('/account', { current: 'Client-Pass-12345', password: 'My-New-Client-Pass-9 ', again: 'My-New-Client-Pass-9 ' });
+  assert.match((await flashOf(C, '/account')).flash, /must not start or end with a space/, 'a trailing space (phone keyboards add one) is refused with a clear reason');
+  r = await cpost('/account', { current: 'Client-Pass-12345', password: 'My-New-Client-Pass-9', again: 'My-New-Client-Pass-9' });
+  assert.equal(r.headers.location, '/account', 'after step 1 the person lands on step 2, not the dashboard');
   r = await call('GET', '/sites', { jar: C }); assert.equal(r.headers.location, '/account', 'client pages stay closed until the authenticator is set up');
   r = await call('POST', '/databases/add', { jar: C, form: { _csrf: csrfOf((await call('GET', '/account', { jar: C })).text), name: 'x' } }); assert.equal(r.headers.location, '/account', 'client actions too');
-  assert.ok((await call('GET', '/account', { jar: C })).text.includes('Set up authenticator app'), 'client account page offers the setup');
-  r = await call('POST', '/account/2fa/enable', { jar: C, form: { _csrf: csrfOf((await call('GET', '/account', { jar: C })).text), code: '000000' } }); assert.match((await flashOf(C, '/account')).flash, /Start the setup first/);
+  { const wz = (await call('GET', '/account', { jar: C })).text;
+    assert.ok(wz.includes('Step 2 of 2') && wz.includes('id="tk"') && wz.includes('scan this QR code'), 'step 2 shows the steps and the key');
+    const svg = /<div class="qr">(<svg[\s\S]*?<\/svg>)<\/div>/.exec(wz); assert.ok(svg && svg[1].includes('<path') && !/ style=/.test(svg[1]), 'a QR code is drawn inline (no inline style: strict CSP)');
+    assert.ok(!wz.includes('name="current"'), 'the password form is gone once step 1 is done'); }
+  r = await call('POST', '/account/2fa/enable', { jar: C, form: { _csrf: csrfOf((await call('GET', '/account', { jar: C })).text), code: '000000' } }); assert.match((await flashOf(C, '/account')).flash, /That code is wrong/);
   await enrol(C, 'kiran');
   const cj = jar(); assert.equal((await login(cj, 'kiran', 'My-New-Client-Pass-9', undefined, '')).headers.location, '/login', 'a client with an authenticator cannot sign in without a code');
   assert.equal((await login(jar(), 'kiran', 'My-New-Client-Pass-9', undefined, '123456')).headers.location, '/login', 'wrong code refused');
+  { const jr = jar(); r = await login(jr, 'kiran', 'My-New-Client-Pass-9', undefined, totpNow(SECRETS.kiran)); assert.equal(r.headers.location, '/login');
+    assert.match((await flashOf(jr, '/login')).flash, /already used\. Wait for the next code/, 'the code from setup cannot be reused: the message says so'); }
+  { const jr = jar(); await login(jr, 'kiran', 'WRONG-password-1', undefined, ''); assert.match((await flashOf(jr, '/login')).flash, /Sign-in failed/); }
   const used = codeFor('kiran'); assert.equal((await login(jar(), 'kiran', 'My-New-Client-Pass-9', undefined, used)).headers.location, '/', 'right code accepted');
   assert.equal((await login(jar(), 'kiran', 'My-New-Client-Pass-9', undefined, used)).headers.location, '/login', 'a code cannot be used twice (replay)');
   assert.equal((await call('GET', '/', { jar: C })).status, 200, 'signed in after changing the password');
