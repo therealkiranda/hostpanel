@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.0.11
+# 🚀 HostPanel 1.0.12
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -8,7 +8,7 @@
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Let's Encrypt](https://img.shields.io/badge/Let's%20Encrypt-003A70?style=for-the-badge&logo=letsencrypt&logoColor=white)
 
-> A lightweight, blazing-fast hosting control panel for **Ubuntu + Nginx + PHP-FPM + MariaDB**.  
+> A multi-tenant hosting control panel for **Ubuntu + Nginx + PHP-FPM + MariaDB + PM2**.
 > *Think "CloudPanel / cPanel, but open, minimal, and entirely yours."*
 
 ---
@@ -20,7 +20,7 @@ HostPanel gives you absolute control over your web server without the bloat of t
 - 🌐 **Websites & Proxies:** Native support for PHP / WordPress, Laravel, or custom reverse-proxies (Node.js, Python, Go, etc.).
 - 🔒 **SSL:** Free Let's Encrypt certificates, issued with one click from each website's SSL card (auto-renewing afterwards).
 - 🎯 **Custom Panel Domain:** Run your control panel securely under `https://panel.yourdomain.com` with valid certificates alongside standard direct port access (`IP:8443`).
-- 📁 **File & Site Management:** Built-in web File Manager, 1GB upload limit, embedded code editor, and SFTP-only isolated site users (strictly no shell access).
+- 📁 **File & Site Management:** Built-in web File Manager, 1GB upload limit, embedded code editor, and dedicated Linux SSH users for every website, with isolated home directories and per-user package environments.
 - 🧩 **App Installer:** one-click WordPress (and Laravel) on a new or existing site — website, database, configuration and first admin created for you.
 - 💾 **Backups & Recovery:** Scheduled or manual backups, easy multi-point restores, and off-server destination sync powered by `rclone`.
 - 🛡️ **Hardened Security:** Security score analysis, Fail2ban integration, UFW status monitoring, 2FA authentication, activity audit logging, and automated updates.
@@ -48,7 +48,7 @@ The installation routine takes approximately 5–10 minutes and automatically co
 ### 1. Upload Assets
 From your local terminal or Termux, upload the release package to your server:
 ```bash
-scp hostpanel-1.0.6.zip root@YOUR_SERVER_IP:/root/
+scp hostpanel-1.0.12.zip root@YOUR_SERVER_IP:/root/
 ```
 
 ### 2. Execute Installer
@@ -56,7 +56,7 @@ Connect via SSH and execute the setup script:
 ```bash
 ssh root@YOUR_SERVER_IP
 apt-get update && apt-get install -y unzip
-unzip hostpanel-1.0.6.zip
+unzip hostpanel-1.0.12.zip
 cd hostpanel
 sudo bash install.sh
 ```
@@ -92,7 +92,7 @@ Bind your administrative dashboard to your own domain name (e.g., `panel.yourdom
 
 Open **App Installer** in the left menu, pick an application and fill the short form:
 
-- **Install on:** a brand-new website (enter the domain; HostPanel creates the site, PHP pool, nginx config and SFTP user) or an existing one.
+- **Install on:** a brand-new website (enter the domain; HostPanel creates the site, PHP pool, nginx config and SSH user) or an existing one.
 - **Folder:** optional sub-folder such as `blog` (WordPress). Empty = site root.
 - **HTTPS:** tick it to use `https://` URLs and have a free Let's Encrypt certificate requested automatically a few minutes after the install (DNS must already point to the server).
 - WordPress asks for site title, administrator username/email/password (a strong password is pre-generated — copy it, it is not stored) and language.
@@ -132,19 +132,34 @@ Edit `/etc/hostpanel/motd` to change the text (upgrades never overwrite it). The
 ### Adding a New Site
 1. Go to **Websites → Add a website**.
 2. Enter your domain, select your runtime (PHP version or Reverse Proxy), keep **Let's Encrypt** toggled, and submit.
-3. Save the generated **SFTP credentials** (shown once).
+3. Save the generated **SSH credentials** (shown once).
 
-### Deploying Content
-- **SFTP Access:** Use any standard client (Port: `22`, Host: Server IP, Credentials: site SFTP user). 
-  ```bash
-  sftp wXXXXXXXXXX@YOUR_SERVER_IP
-  ```
-  *Site users are strictly chrooted and restricted from accessing system directories.*
-- **File Manager:** Edit, upload, and modify site files directly via the panel UI.
+### SSH shell access and per-site packages
+Every website receives a dedicated Linux account with a normal Bash shell and password-based SSH login. The account owns its home directory and cannot traverse another website's home. Website users are not members of `sudo` or the shared `www-data` group.
+
+```bash
+ssh wXXXXXXXXXX@YOUR_SERVER_IP
+```
+
+Package installation is user-scoped so one customer cannot replace another customer's runtime or system packages:
+
+- Node.js: `npm install` inside the project; `npm install -g <package>` installs under `~/.local`.
+- Python: use a project virtual environment (`python3 -m venv venv`) or `pip install --user <package>`.
+- Composer: project dependencies stay in the project; Composer global packages use the account's private `COMPOSER_HOME`.
+- OS packages (`apt`), system services, Nginx, PHP-FPM and global runtimes remain administrator-only. Website users receive no `sudo` privileges.
+
+SSH public keys can be managed from the website's SSH card. Password authentication remains enabled for HostPanel website accounts. The legacy SFTP-only group setting applies only to pre-existing non-HostPanel accounts; migrated HostPanel website users use the shell policy.
+
+### Node.js + PM2 hosting
+Node.js websites receive a private Linux account, a selected Node.js major version, and a PM2 process namespace under that account's `~/.pm2` directory. HostPanel installs the system PM2 executable as a root-owned binary executable only by members of the `hpnode` group; only Node.js website accounts are added to that group. Each PM2 daemon runs as its website user and cannot manage another site's processes.
+
+The installer provisions managed Node.js 20, 22 and 24 runtimes under `/opt/hostpanel/node/versions/`. Every website type selects its own Node.js version during creation and can change it from **Website → Manage → SSH shell access**. This version is used by that account for SSH commands and frontend build tools; Node.js websites also use it as their PM2 application interpreter. A version change on a Node.js website restarts its PM2 app using the selected interpreter. Node package installs and npm global packages remain inside that website's home directory.
+
+Use `node server.js`, `npm start`, or `npm run <script>` as the start command. From SSH, the site owner can use `pm2 list`, `pm2 logs`, `pm2 restart <name>`, and other PM2 commands for their own PM2 daemon. The panel controls the named application and persists the PM2 process list for reboot recovery.
 
 ### Stack Configuration Guides
 - **WordPress:** Create a database via **Databases**, upload WordPress core files, and set `localhost` as your database host.
-- **Node.js / Python / Go Apps:** Select **Reverse Proxy** during creation and specify the internal port your process binds to (e.g., `3000`). HostPanel handles Nginx proxying and SSL termination.
+- **Python / Go Apps:** Select **Reverse Proxy** during creation and specify the internal port your process binds to (e.g., `3000`). For managed Node.js applications, select the **Node.js** website type so HostPanel configures PM2, version selection and process recovery. HostPanel handles Nginx proxying and SSL termination for both.
 
 ---
 
@@ -210,7 +225,7 @@ sudo bash install.sh
 - **Dashboard Optimization:** Offloaded update and security evaluation routines to background cached execution.
 
 ### 🛡️ Security Hardening
-- **Isolated Environments:** Site users are chrooted with SFTP-only permissions (`no-shell`) and support key-based authentication.
+- **Isolated Environments:** Every website has a dedicated Linux account with a normal Bash shell, private home directory, optional SSH keys and no sudo privileges. Node.js accounts alone can execute the root-managed PM2 binaries.
 - **Strict File Permissions:** Files are constrained per-site using `640`/`750` permission masks to prevent cross-site file reading.
 - **PHP Hardening:** Blocked direct execution of PHP files within upload directories; disabled high-risk system functions by default.
 - **Accidental Deletion Prevention:** Site/Database removal requires typing full entity names and forces a final backup generation.
@@ -231,7 +246,17 @@ sudo bash install.sh
 
 ## 🧪 Testing & Verification Note
 
-This release has undergone extensive dry-run verification (form validations, session handling, path traversal/symlink attack prevention, error rollbacks, and Nginx syntax verification). Server-level dependencies requiring live internet environments (Let's Encrypt validation, SFTP chroot jails, runtime PHP-FPM pools) should be validated on a test VPS or snapshot before production deployment.
+This release has undergone extensive dry-run verification (form validations, session handling, path traversal/symlink attack prevention, error rollbacks, and Nginx syntax verification). Server-level dependencies requiring live internet environments (Node.js runtime downloads, PM2 installation, SSH policy, Let's Encrypt validation and runtime PHP-FPM pools) should be validated on a test VPS or snapshot before production deployment.
+
+## Version 1.0.12
+
+### Multi-tenant SSH and Node.js process management
+- Every HostPanel website gets a dedicated Bash SSH account with a generated password and optional authorized public keys. Existing SFTP-only site accounts are migrated to shell access on panel startup.
+- Website home directories are private; website users are not added to the shared `www-data` group and receive no sudo privileges. Web-server read access is provided through the web-root group permissions.
+- npm global packages, Python user packages and Composer global packages are configured to stay in each account home. System package management remains administrator-only.
+- Node.js websites use PM2 with a private `PM2_HOME` and per-user PM2 daemon. Only Node.js site accounts join the `hpnode` group that can execute the root-managed PM2 binaries.
+- Managed Node.js 20, 22 and 24 runtimes are installed side by side. Every website account selects its own major version for shell/build tools; Node.js sites also use that version for their app runtime.
+- Node.js start/restart/stop, dependency installation, application logs and version selection are integrated into the website management page.
 
 ## Version 1.0.11
 - **First sign-in is now one step at a time, for the administrator and for clients.** Step 1: choose a new password. Step 2: set up two-factor authentication, with a **QR code** to scan (the key and an "open in my authenticator app" button are still there for people who cannot scan). Step 2 cannot be started before step 1, and on success the person lands on the dashboard. The QR code is drawn by the panel itself as inline SVG (`lib/qr.js`, no library, no external service, the strict CSP is unchanged) and was decoded back with OpenCV for every version it can produce.
@@ -253,7 +278,7 @@ This release has undergone extensive dry-run verification (form validations, ses
 - Release note for updating: the in-panel updater needs a strict `X.Y.Z` tag, so this ships as `v1.0.9` (not `1.0.8+1`).
 
 ## Version 1.0.8
-- **Billing API (`/api/v1`).** Free and open-source billing software (FOSSBilling, Paymenter, your own scripts) can now provision hosting: create a service (client login + website), suspend and unsuspend, change password, reset the SFTP password, change plan, read disk usage and terminate. Keys are created under **Billing API** in the panel, shown once, stored only as a hash, scoped `read` / `write`, and can be limited to the billing server's IP. Creating a service is safe to retry (same `domain` + `externalId`), failed requests leave nothing behind, and secrets never reach the audit log. Full reference: `docs/BILLING-API.md`; machine-readable spec at `/api/v1/openapi.json`.
+- **Billing API (`/api/v1`).** Free and open-source billing software (FOSSBilling, Paymenter, your own scripts) can now provision hosting: create a service (client login + website), suspend and unsuspend, change password, reset the website SSH password, change plan, read disk usage and terminate. Keys are created under **Billing API** in the panel, shown once, stored only as a hash, scoped `read` / `write`, and can be limited to the billing server's IP. Creating a service is safe to retry (same `domain` + `externalId`), failed requests leave nothing behind, and secrets never reach the audit log. Full reference: `docs/BILLING-API.md`; machine-readable spec at `/api/v1/openapi.json`.
 - **Suspension is a real state now.** A suspended website answers 503 (certificates keep renewing), the site user's SFTP/SSH/cron login is closed and its processes stopped, Node.js / Python services are stopped, and the client cannot open that website in the panel. Reversible from the API.
 - **FOSSBilling module** in `integrations/fossbilling/Hostpanel.php` (written against the interface of FOSSBilling's bundled server managers; try it on a test order first).
 - **New look ("Ledger").** One paper tone, one ink, one accent (`#BA3407` light / `#FF6A3D` dark, 4.9:1 and 6.5:1 on paper); Instrument Serif for titles, Instrument Sans for text, JetBrains Mono for data; fonts are bundled (OFL, `public/fonts/LICENSES.txt`), so the strict CSP only gained `font-src 'self'`. 12-column grid with 80px page margins, asymmetric 7/5 layouts, no gradients, no shadows, square corners, and status shown by shape as well as colour. `test/source-check.sh` now fails if a banned font or a violet gradient returns.
@@ -279,8 +304,8 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Stable releases only.** The newest stable version is looked up from WordPress.org / Packagist and pinned; Composer runs with `--stability=stable`; any beta / RC / dev version is refused.
 - **Databases:** database, user and password are separate. A database can have several users, users can be added/removed and get new passwords, and a database can be assigned to a website.
 - **Per-website phpMyAdmin** (Databases page, one click "Install and enable"): single sign-on through a one-time ticket as a MariaDB account that can only see that website's databases. Served by nginx on port **8444**.
-- **Clients:** *Clients* page creates a login for a customer and assigns websites to it. The client signs in on the normal login page and can only manage those websites: files, databases, phpMyAdmin, backups, cron, logs, SSL, PHP settings, SFTP keys, and WordPress/Laravel install on their own empty site. Everything else answers 403 (default deny). First login forces a new password.
-- **Node.js and Python sites** run as a systemd service under the website's own Linux user (hardened unit, journal logs, start/stop/restart, install dependencies).
+- **Clients:** *Clients* page creates a login for a customer and assigns websites to it. The client signs in on the normal login page and can only manage those websites: files, databases, phpMyAdmin, backups, cron, logs, SSL, PHP settings, SSH keys and shell access, and WordPress/Laravel install on their own empty site. Everything else answers 403 (default deny). First login forces a new password.
+- **Node.js sites** run under a per-site PM2 daemon, supervised by a hardened systemd unit for boot recovery; **Python sites** use a hardened per-site systemd service. Both support start/stop/restart and per-site dependency installation.
 - Update from 1.0.3 through the panel's own auto-update: new files only live in `lib/`, `public/`, so the signed update path covers everything. phpMyAdmin and Python tools are installed on demand from *Settings -> Server tools* / *Databases*.
 
 ### Notes

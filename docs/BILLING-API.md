@@ -50,7 +50,8 @@ All bodies are JSON (`Content-Type: application/json`, max 32 KB). Errors always
 | `POST /api/v1/services/{domain}/suspend` | write | Suspend, optional `{"reason": "..."}` |
 | `POST /api/v1/services/{domain}/unsuspend` | write | Unsuspend |
 | `POST /api/v1/services/{domain}/password` | write | `{"password": "12-72 chars"}` sets the client's panel password |
-| `POST /api/v1/services/{domain}/sftp-password` | write | New SFTP password, returned once |
+| `POST /api/v1/services/{domain}/ssh-password` | write | Generate a new website SSH password, returned once |
+| `POST /api/v1/services/{domain}/sftp-password` | write | Legacy alias for SSH password reset |
 | `POST /api/v1/services/{domain}/plan` | write | `{"plan": "Business", "limits": {"diskMb": 5000}}` (only the keys you send change) |
 | `GET /api/v1/services/{domain}/usage` | read | Disk used (cached 5 min), limits, database count |
 | `DELETE /api/v1/services/{domain}` | write | Terminate. Final backup first (**202**, poll the task) unless `?skipBackup=1` (**200**) |
@@ -63,7 +64,7 @@ All bodies are JSON (`Content-Type: application/json`, max 32 KB). Errors always
 curl -s -X POST https://panel.example.com/api/v1/services \
   -H "Authorization: Bearer hpk_xxxxxxxx_..." -H "Content-Type: application/json" \
   -d '{"domain":"shop.example.com","username":"alice","email":"alice@example.com",
-       "type":"php","php":"8.4","externalId":"svc-1001","plan":"Starter",
+       "type":"php","php":"8.4","nodeVersion":"24","externalId":"svc-1001","plan":"Starter",
        "limits":{"diskMb":5000,"bandwidthMb":50000}}'
 ```
 
@@ -73,21 +74,24 @@ curl -s -X POST https://panel.example.com/api/v1/services \
 { "created": true,
   "service": { "domain": "shop.example.com", "status": "active", "type": "php", "php": "8.4",
                "externalId": "svc-1001", "plan": "Starter", "client": { "username": "alice", "email": "alice@example.com" },
+               "ssh": { "host": "panel.example.com", "port": 22, "user": "w1a2b3c4d5e" },
                "sftp": { "host": "panel.example.com", "port": 22, "user": "w1a2b3c4d5e" } },
-  "credentials": { "sftp":  { "host": "...", "port": 22, "user": "w1a2b3c4d5e", "password": "…" },
+  "credentials": { "ssh":   { "host": "...", "port": 22, "user": "w1a2b3c4d5e", "password": "…" },
+                   "sftp":  { "host": "...", "port": 22, "user": "w1a2b3c4d5e", "password": "…" },
                    "panel": { "url": "https://panel.example.com", "username": "alice", "password": "…", "mustChangePassword": true } } }
 ```
 
 - **Credentials are returned once.** They are not stored and not logged. `password` is optional (12–72 characters); when empty a strong one is generated.
 - **Retries are safe.** Repeating the call for the same `domain` + `externalId` returns `200` with `"created": false` and `"credentials": null` instead of creating a second site. The same domain with a *different* `externalId` is a `409`.
 - **Clients are reused.** The same `username` **and** `email` attaches the new website to the existing login (no new password). The same username with another email, or the same email under another username, is a `409 client_conflict`. The administrator's name is reserved.
-- `type`: `php` (default), `static`, `node`, `python`, `proxy` (`proxy` needs `port`). WordPress / Laravel installs are not part of the API yet.
+- `type`: `php` (default), `static`, `node`, `python`, `proxy` (`proxy` needs `port`). `nodeVersion` (20, 22 or 24) selects the Node.js runtime for the site SSH shell/build tools; for `node` sites it also selects the PM2 app interpreter. WordPress / Laravel installs are not part of the API yet.
+- Every website gets a dedicated interactive SSH account. `credentials.ssh` is the current field; `credentials.sftp` remains as a backward-compatible alias. Use `ssh USER@SERVER` on port 22. Node.js sites alone can execute the root-managed PM2 binary, and each PM2 namespace is private to its website user.
 - Nothing is left behind when a request fails (a client created for it is removed again).
 - The client's first panel sign-in still requires setting up two-factor authentication.
 
 ## 4. What suspend does
 
-Website answers **503** with a plain notice (Let's Encrypt renewals keep working) · SFTP / SSH / cron login of the site user is closed and its running processes are killed · Node.js / Python services are stopped and disabled · the client cannot open that website in the panel. Unsuspend reverses all of it. Calling either twice is harmless.
+Website answers **503** with a plain notice (Let's Encrypt renewals keep working) · SSH / SFTP / cron login of the site user is closed and its running processes are killed · Node.js / Python services are stopped and disabled · the client cannot open that website in the panel. Unsuspend reverses all of it. Calling either twice is harmless.
 
 ## 5. Termination
 

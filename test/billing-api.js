@@ -168,6 +168,7 @@ async function start() {
   r = await call('POST', '/api/v1/services/shop.example.com/password', { key: RW, json: { password: 'A-brand-new-secret-1' } }); assert.equal(r.status, 200);
   const bc = require('bcryptjs'); db = readDb(); assert.ok(bc.compareSync('A-brand-new-secret-1', db.users[0].passwordHash)); assert.equal(db.users[0].mustChange, false); assert.ok(db.users[0].sv > 1, 'client is signed out');
   r = await call('POST', '/api/v1/services/shop.example.com/sftp-password', { key: RW, json: {} }); assert.equal(r.status, 200); assert.match(r.json.password, /^[a-f0-9]{18}$/); assert.notEqual(r.json.password, cred.sftp.password);
+  r = await call('POST', '/api/v1/services/shop.example.com/ssh-password', { key: RW, json: {} }); assert.equal(r.status, 200); assert.match(r.json.password, /^[a-f0-9]{18}$/);
   r = await call('POST', '/api/v1/services/shop.example.com/plan', { key: RW, json: { plan: 'Business', limits: { diskMb: 2 } } }); assert.equal(r.status, 200); assert.equal(r.json.plan, 'Business'); assert.equal(r.json.limits.diskMb, 2); assert.equal(r.json.limits.bandwidthMb, 5000, 'untouched limits stay');
   fs.writeFileSync(HOMES + '/' + site.user + '/public_html/big.bin', Buffer.alloc(3 * 1048576));
   r = await call('GET', '/api/v1/services/shop.example.com/usage', { key: RO }); assert.equal(r.status, 200); assert.ok(r.json.disk.usedMb >= 3); assert.equal(r.json.disk.limitMb, 2); assert.equal(r.json.disk.overLimit, true); assert.equal(r.json.bandwidth.measured, false); assert.equal(r.json.databases, 0);

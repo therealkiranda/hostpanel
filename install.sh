@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HostPanel 1.0.11 installer - Ubuntu 22.04 / 24.04 / 26.04.
+# HostPanel 1.0.12 installer - Ubuntu 22.04 / 24.04 / 26.04.
 # Run from the unzipped folder:  sudo bash install.sh
 # Safe to run again: it upgrades the panel and keeps your data, sites and databases.
 set -euo pipefail
@@ -40,6 +40,38 @@ if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d v)" -lt 20
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y nodejs
 fi
+
+step "Installing isolated Node.js runtimes and PM2"
+NODE_ARCH="$(dpkg --print-architecture)"
+case "$NODE_ARCH" in amd64) NODE_ARCH=x64 ;; arm64) NODE_ARCH=arm64 ;; *) echo "Unsupported CPU architecture for managed Node.js versions: $NODE_ARCH"; exit 1 ;; esac
+NODE_ROOT="$BASE/node/versions"
+install -d -m 755 "$NODE_ROOT"
+for major in 20 22 24; do
+  INDEX="$(curl -fsSL https://nodejs.org/dist/index.json)"
+  NODE_VER="$(printf '%s' "$INDEX" | python3 -c 'import json,sys; m=sys.argv[1]; a=json.load(sys.stdin); print(next((x["version"] for x in a if x["version"].startswith("v"+m+".")), ""))' "$major")"
+  [ -n "$NODE_VER" ] || { echo "Could not resolve Node.js $major"; exit 1; }
+  FILE="node-${NODE_VER}-linux-${NODE_ARCH}.tar.xz"
+  DEST="$NODE_ROOT/$major"
+  if [ ! -x "$DEST/bin/node" ]; then
+    TMP="$(mktemp -d)"
+    curl -fsSL "https://nodejs.org/dist/${NODE_VER}/SHASUMS256.txt" -o "$TMP/SHASUMS256.txt"
+    curl -fsSL "https://nodejs.org/dist/${NODE_VER}/${FILE}" -o "$TMP/$FILE"
+    EXPECTED="$(awk -v f="$FILE" '$2 == f {print $1}' "$TMP/SHASUMS256.txt")"
+    [ -n "$EXPECTED" ] || { echo "Missing SHA-256 checksum for $FILE"; rm -rf "$TMP"; exit 1; }
+    echo "$EXPECTED  $TMP/$FILE" | sha256sum -c -
+    install -d -m 755 "$DEST"
+    tar -xJf "$TMP/$FILE" --strip-components=1 -C "$DEST"
+    rm -rf "$TMP"
+  fi
+  chown -R root:root "$DEST"
+  chmod -R go-w "$DEST"
+  echo "Node.js $major ready: $DEST/bin/node"
+done
+if ! getent group hpnode >/dev/null; then groupadd --system hpnode; fi
+PATH="$NODE_ROOT/24/bin:$PATH" "$NODE_ROOT/24/bin/npm" install --global --prefix /usr pm2@latest
+[ -x /usr/bin/pm2 ] && [ -x /usr/bin/pm2-runtime ]
+# Only Node.js hosting users (members of hpnode) may execute the system-managed PM2 binaries.
+for bin in "$(readlink -f /usr/bin/pm2)" "$(readlink -f /usr/bin/pm2-runtime)"; do chown root:hpnode "$bin"; chmod 750 "$bin"; done
 
 step "Automatic security updates"
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'CFG'
