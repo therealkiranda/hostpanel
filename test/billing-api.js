@@ -46,7 +46,7 @@ fs.writeFileSync(CALLS, ''); fs.chmodSync(CALLS, 0o666);
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', BASE + '/data/panel.key', '-out', BASE + '/data/panel.crt', '-subj', '/CN=test'], { stdio: 'ignore' });
 fs.chmodSync(BASE + '/data/panel.key', 0o644);
 // every fake logs its arguments; chpasswd also drains stdin
-for (const n of ['useradd', 'userdel', 'chpasswd', 'chown', 'usermod', 'pkill', 'nginx', 'systemctl', 'php-fpm8.4', 'mysql', 'crontab', 'certbot']) {
+for (const n of ['groupadd', 'useradd', 'userdel', 'chpasswd', 'chown', 'usermod', 'pkill', 'nginx', 'systemctl', 'php-fpm8.4', 'mysql', 'crontab', 'certbot']) {
   fs.writeFileSync(dirs.bin + '/' + n, '#!/bin/sh\necho "' + n + ' $*" >> "' + CALLS + '"\ncat > /dev/null\nexit 0\n', { mode: 0o755 });
 }
 const PORT = 20000 + Math.floor(Math.random() * 20000);
