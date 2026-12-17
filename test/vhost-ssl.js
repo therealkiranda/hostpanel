@@ -25,4 +25,15 @@ assert.ok(!/name="autoSsl"/.test(src) && !/id="as"/.test(src), 'no auto-SSL chec
 // no browser-native dialogs anywhere in the client script
 const js = fs.readFileSync(__dirname + '/../public/app.js', 'utf8').replace(/\/\/.*$/gm, '');
 assert.ok(!/(^|[^.\w])(alert|confirm|prompt)\(/.test(js), 'branded dialogs only');
-console.log('manual SSL vhost + branded dialog checks passed');
+
+const customDir = path.join(T, 'base', 'ssl', 'example.com');
+fs.mkdirSync(customDir, { recursive: true });
+fs.writeFileSync(path.join(customDir, 'fullchain.pem'), 'certificate');
+fs.writeFileSync(path.join(customDir, 'privkey.pem'), 'private-key');
+const imported = Object.assign({}, site, { ssl: true, sslMode: 'custom', certNames: ['example.com', 'www.example.com'] });
+const customConf = S.nginxConf(imported);
+assert.ok(customConf.includes('ssl_certificate ' + path.join(customDir, 'fullchain.pem') + ';'));
+assert.ok(customConf.includes('ssl_certificate_key ' + path.join(customDir, 'privkey.pem') + ';'));
+assert.ok(!customConf.includes('/letsencrypt/live/example.com'), 'imported certificates do not point at Certbot paths');
+
+console.log('manual and imported SSL vhost + branded dialog checks passed');

@@ -28,8 +28,8 @@ node test/template-check.js
 node test/nginx-template-smoke.js
 node test/username-validation.js
 bash -n install.sh
-for t in apps-engine apps-handlers apps-download apps-e2e motd v104-units clients-e2e mail-starttls reset-e2e billing-api qr passwords; do grep -q "test/$t.js" package.json; done
-grep -q '"version": "1.0.12"' package.json
+for t in apps-engine apps-handlers apps-download apps-e2e motd v104-units clients-e2e mail-starttls reset-e2e billing-api qr passwords v110-sites; do grep -q "test/$t.js" package.json; done
+grep -q '"version": "1.1.0"' package.json
 grep -q "app.post('/account/username'" lib/routes/account.js
 grep -q "type === 'static'" lib/sites.js
 grep -q 'site-static.tpl' lib/sites.js

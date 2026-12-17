@@ -6,7 +6,7 @@ const template = fs.readFileSync(path.join(__dirname, '..', 'lib', 'tpl', 'site-
 const config = template.replace(/\{\{DOCROOT\}\}/g, '/home/w1234567890/public_html');
 assert(config.includes('root /home/w1234567890/public_html;'));
 assert(config.includes('index index.html index.htm;'));
-assert(config.includes('try_files $uri $uri/ =404;'));
+assert(config.includes('try_files $uri $uri/ /index.html;'));
 assert(!config.includes('fastcgi_pass'));
 assert(!config.includes('php-fpm'));
 console.log('Static Nginx vhost template smoke test passed.');

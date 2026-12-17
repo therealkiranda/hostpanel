@@ -1,5 +1,5 @@
 'use strict';
-// HostPanel 1.0.12 - web server and pages.
+// HostPanel 1.1.0 - web server and pages.
 const express = require('express');
 const session = require('express-session');
 const https = require('https');
@@ -95,7 +95,7 @@ const smallBody = express.urlencoded({ extended: false, limit: '20kb' });
 const bigBody = express.urlencoded({ extended: false, limit: '4mb' });
 app.use((req, res, next) => {
   if (req.path === '/files/upload') { req.body = {}; return next(); }
-  if (req.path === '/files/save') return req.session.user ? bigBody(req, res, next) : res.status(401).send('Login required');
+  if (req.path === '/files/save' || req.path === '/sites/ssl/import') return req.session.user ? bigBody(req, res, next) : res.status(401).send('Login required');
   smallBody(req, res, next);
 });
 // CSRF. Sessions are only ever created for the login page and for signed-in admins, so scanners
@@ -253,6 +253,14 @@ app.get('/sites', auth, (req, res) => {
 app.post('/sites/delete', auth, wrap((req) => { if (isClient(req)) throw new Error('Not allowed'); return S.deleteSite(String(req.body.domain), req.body.skipBackup === '1', String(req.body.confirm || '')); }, (req) => (c.jobRunning() ? '/tasks' : '/sites'), 'SITE_DELETE'));
 app.post('/sites/ssl', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.queueSsl(String(req.body.domain), String(req.body.email || '').trim(), req.body.force === '1'); }, '/tasks', 'SSL_ISSUE'));
 app.post('/sites/ssl/off', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.sslOff(String(req.body.domain)); }, siteBack, 'SSL_OFF'));
+app.post('/sites/ssl/import', auth, wrap((req) => {
+  mySite(req, load(), req.body.domain);
+  return S.importSsl(String(req.body.domain), req.body.certificate, req.body.privateKey, req.body.chain);
+}, siteBack, 'SSL_IMPORT'));
+app.post('/sites/nginx/rebuild', auth, wrap((req) => {
+  mySite(req, load(), req.body.domain);
+  return S.rebuildNginx(String(req.body.domain));
+}, siteBack, 'NGINX_REBUILD'));
 app.post('/sites/php', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.updatePhp(String(req.body.domain), Object.assign({}, req.body, { basedir: req.body.basedir === '1' })); }, siteBack, 'PHP_UPDATE'));
 app.post('/sites/keys', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.saveKeys(String(req.body.domain), req.body.keys); }, siteBack, 'SFTP_KEYS'));
 app.post('/sites/ssh-reset', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.resetSftpPassword(String(req.body.domain)); }, siteBack, 'SSH_RESET'));
@@ -284,10 +292,15 @@ app.get('/sites/manage', auth, async (req, res) => {
   const overview = '<div class="card"><h2>Overview</h2><dl class="kv"><dt>Domain</dt><dd><a href="http' + (s.ssl ? 's' : '') + '://' + esc(dom) + '" target="_blank" rel="noopener">' + esc(dom) + '</a></dd><dt>Type</dt><dd>' + esc(s.type === 'proxy' ? 'Reverse proxy to 127.0.0.1:' + s.port : isApp ? runtime.KINDS[s.type].label + ' application on port ' + s.port : s.type) + '</dd>' +
     (s.php ? '<dt>PHP</dt><dd>' + esc(s.php) + '</dd>' : '') + '<dt>Web root</dt><dd class="mono">' + esc((s.docroot || s.root).replace(s.home, '')) + '</dd><dt>Linux user</dt><dd class="mono">' + esc(s.user) + '</dd><dt>Created</dt><dd>' + esc(String(s.created).slice(0, 10)) + '</dd></dl>' +
     '<p></p><div class="row-acts"><a class="btn g s" href="/files?' + q({ site: dom, p: '/public_html' }) + '">File manager</a> <a class="btn g s" href="/databases?' + q({ site: dom }) + '">Databases</a> <a class="btn g s" href="/cron?' + q({ site: dom }) + '">Cron jobs</a> <a class="btn g s" href="/logs?' + q({ site: dom, type: isApp ? 'app' : 'error' }) + '">Logs</a> ' + fbtn(req, '/backups/site', { domain: dom }, 'Backup now', 'g') + ' ' + fbtn(req, '/databases/pma', { domain: dom }, 'phpMyAdmin', 'g') + '</div></div>';
-  const ssl = '<div class="card"><h2>SSL certificate (Let\'s Encrypt)</h2><p>' + (s.ssl ? badge('Active' + (dd !== null ? ' - expires in ' + dd + ' days' : ''), dd !== null && dd < 14 ? 'err' : 'ok') + ' Renews automatically (certbot timer).' : badge('Not installed', 'warn') + (s.autoSsl ? ' Auto-SSL is waiting for DNS.' : ' Point the domain to this server (grey cloud if you use Cloudflare), then press Issue certificate.')) + '</p>' +
-    '<form class="row" method="post" action="/sites/ssl" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '"><input type="email" name="email" value="' + esc(client ? '' : d.email) + '" placeholder="Email for Let\'s Encrypt" required>' + (s.ssl ? '<input type="hidden" name="force" value="1">' : '') + '<button>' + (s.ssl ? 'Renew now' : 'Issue certificate') + '</button></form>' +
+  const ssl = '<div class="card"><h2>SSL certificate</h2><p>' + (s.ssl ? badge('Active' + (dd !== null ? ' - expires in ' + dd + ' days' : ''), dd !== null && dd < 14 ? 'err' : 'ok') + (s.sslMode === 'custom' ? ' Imported certificate (external renewal is your responsibility).' : ' Renews automatically (certbot timer).') : badge('Not installed', 'warn') + (s.autoSsl ? ' Auto-SSL is waiting for DNS.' : ' Point the domain to this server (grey cloud if you use Cloudflare), then issue a Let\'s Encrypt certificate or import your own PEM certificate.')) + '</p>' +
+    '<form class="row" method="post" action="/sites/ssl" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '"><input type="email" name="email" value="' + esc(client ? '' : d.email) + '" placeholder="Email for Let\'s Encrypt" required>' + (s.ssl ? '<input type="hidden" name="force" value="1">' : '') + '<button>' + (s.sslMode === 'custom' ? 'Switch to Let\'s Encrypt' : (s.ssl ? 'Renew now' : 'Issue certificate')) + '</button></form>' +
     '<div class="row-acts"><a class="btn g s" href="/sites/manage?' + q({ domain: dom, dns: '1' }) + '">Check DNS</a> ' + fbtn(req, '/sites/autossl', { domain: dom, on: s.autoSsl ? '0' : '1' }, s.autoSsl ? 'Stop auto-retry' : 'Auto-retry hourly', 'g') +
-    (s.ssl ? ' ' + fbtn(req, '/sites/ssl/off', { domain: dom }, 'Remove SSL', 'd', 'data-confirm="Remove the certificate? The site will only work over http."') : '') + '</div></div>';
+    (s.ssl ? ' ' + fbtn(req, '/sites/ssl/off', { domain: dom }, 'Remove SSL', 'd', 'data-confirm="Remove the certificate? The site will only work over http."') : '') + '</div>' +
+    '<details class="ssl-import"><summary>Import SSL certificate (Cloudflare / other provider)</summary><p class="muted">Paste PEM certificate, private key and optional CA bundle. The certificate must match this domain and the private key.</p>' +
+    '<form method="post" action="/sites/ssl/import" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '">' +
+    '<label>Certificate (PEM)<textarea name="certificate" rows="5" class="mono" required placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>' +
+    '<label>Private key (PEM)<textarea name="privateKey" rows="5" class="mono" required placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>' +
+    '<label>CA bundle / chain (optional)<textarea name="chain" rows="4" class="mono" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label><button>Import and activate SSL</button></form></details></div></div>';
   const phpCard = !S.hasPhp(s.type) ? '' : '<div class="card"><h2>PHP settings</h2><form method="post" action="/sites/php" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '"><div class="fgrid">' +
     field('PHP version', sel('php', php.map((v) => [v, 'PHP ' + v]), s.php)) + field('Memory limit', '<input name="memory" value="' + esc(cfg.memory) + '">') + field('Upload / post limit', '<input name="upload" value="' + esc(cfg.upload) + '">') +
     field('Max execution (sec)', '<input name="exec" type="number" value="' + cfg.exec + '">') + field('Max PHP workers', '<input name="children" type="number" value="' + cfg.children + '">') + '</div>' +
@@ -318,7 +331,9 @@ app.get('/sites/manage', auth, async (req, res) => {
     return a === 'wordpress' ? '<a class=\"btn g s\" href=\"/sites/new/wordpress?' + q({ site: dom }) + '\">Install another WordPress in a sub-folder</a>' : '';
   }).filter(Boolean).join(' ') : '';
   const appsCard = !S.hasPhp(s.type) ? '' : '<div class="card"><h2>Applications</h2>' + (appRows ? '<ul class="plain">' + appRows + '</ul>' : '<p class="muted">No application was installed here with HostPanel.</p>') + '<div class="row-acts">' + installBtns + '</div></div>';
-  page(req, res, dom, dnsHtml + '<p><a href="/sites">&larr; All websites</a></p><div class="grid two">' + overview + ssl + appCard + appsCard + phpCard + sftp + clientCard + '</div>' + danger);
+  page(req, res, dom, dnsHtml + '<p><a href="/sites">&larr; All websites</a></p><div class="grid two">' + overview +
+    '<div class="card"><h2>Nginx configuration</h2><p class="muted">A dedicated virtual-host file is maintained for this domain. Rebuild validates the configuration with <span class="mono">nginx -t</span> before reloading Nginx.</p><p class="mono">' + esc('/etc/nginx/sites-available/' + dom + '.conf') + '</p>' +
+    fbtn(req, '/sites/nginx/rebuild', { domain: dom }, 'Rebuild and validate Nginx config', 'g') + '</div>' + ssl + appCard + appsCard + phpCard + sftp + clientCard + '</div>' + danger);
 });
 
 /* logs */
@@ -379,17 +394,20 @@ app.get('/files', auth, async (req, res) => {
     const acts = (it.t === 'f' ? '<a class="btn g s" href="/files/download?' + q({ site: dom, p }) + '">Download</a>' : '') +
       (it.t === 'f' && /\.zip$/i.test(it.n) ? fbtn(req, '/files/unzip', base, 'Extract', 'g', 'data-confirm="Extract here (overwrites existing files)?"') : '') +
       fbtn(req, '/files/rename', Object.assign({ to: '' }, base), 'Rename', 'g', 'data-prompt="New name" data-field="to" data-default="' + esc(it.n) + '"') +
+      fbtn(req, '/files/move', Object.assign({ to: '' }, base), 'Move', 'g', 'data-prompt="Move to path (relative to site home, e.g. /public_html/index.html)" data-field="to" data-default="' + esc(path.posix.join(rel, it.n)) + '"') +
       fbtn(req, '/files/chmod', Object.assign({ mode: '' }, base), 'Chmod', 'g', 'data-prompt="Mode (e.g. 644 or 755)" data-field="mode" data-default="' + esc(it.p) + '"') +
       fbtn(req, '/files/delete', base, 'Delete', 'd', 'data-confirm="Delete ' + esc(it.n) + '? This cannot be undone."');
     return '<tr><td>' + nameCell + '</td><td>' + (it.t === 'd' ? '-' : fmtSize(it.s)) + '</td><td>' + fmtDate(it.m) + '</td><td class="mono">' + esc(it.p) + '</td><td class="acts">' + acts + '</td></tr>';
   });
   const hid = '<input type="hidden" name="site" value="' + esc(dom) + '"><input type="hidden" name="p" value="' + esc(rel) + '">';
   const up = rel === '/' ? '' : '<a href="' + filesUrl(dom, path.posix.dirname(rel)) + '">&uarr; Up</a><span>&middot;</span>';
-  page(req, res, 'Files: ' + dom, '<div class="crumbs">' + up + crumbs + '</div>' +
-    '<div class="upl"><b>Upload</b><input type="file" id="up" multiple data-site="' + esc(dom) + '" data-path="' + esc(rel) + '" data-csrf="' + esc(req.session.csrf) + '"><span id="upstat" class="muted"></span></div>' +
-    '<div class="grid two"><form class="row" method="post" action="/files/mkdir">' + csrf(req) + hid + '<input name="name" placeholder="New folder name" required><button class="g">Create folder</button></form>' +
-    '<form class="row" method="post" action="/files/touch">' + csrf(req) + hid + '<input name="name" placeholder="New file name" required><button class="g">Create file</button></form></div>' +
-    table(['Name', 'Size', 'Modified (UTC)', 'Mode', 'Actions'], rows, 'Empty folder'));
+  page(req, res, 'Files: ' + dom, '<div class="fm-head"><div><p class="eyebrow">FILE MANAGER</p><h2>' + esc(dom) + '</h2><div class="crumbs">' + up + crumbs + '</div></div><a class="btn g s" href="/sites/manage?' + q({ domain: dom }) + '">Website settings</a></div>' +
+    '<div class="fm-toolbar"><label class="fm-upload"><span>Upload files</span><input type="file" id="up" multiple data-site="' + esc(dom) + '" data-path="' + esc(rel) + '" data-csrf="' + esc(req.session.csrf) + '"></label>' +
+    '<input class="fm-search" type="search" id="fmsearch" placeholder="Search files and folders..."><span id="upstat" class="muted"></span></div>' +
+    '<div class="fm-tools"><form class="row" method="post" action="/files/mkdir">' + csrf(req) + hid + '<input name="name" placeholder="New folder name" required><button class="g">New folder</button></form>' +
+    '<form class="row" method="post" action="/files/touch">' + csrf(req) + hid + '<input name="name" placeholder="New file name" required><button class="g">New file</button></form></div>' +
+    '<div class="fm-list" data-file-list>' + table(['Name', 'Size', 'Modified', 'Permissions', 'Actions'], rows, 'This folder is empty. Upload files or create a folder to get started.') + '</div>' +
+    '<p class="muted fm-tip">Tip: ZIP files are extracted into this folder. If the archive contains one top-level folder (for example <span class="mono">example/index.html</span>), HostPanel automatically moves its contents up one level.</p>');
 });
 const fback = (req) => filesUrl(String(req.body.site), normRel(req.body.p));
 const fop = (op, extra) => awrap(async (req) => {
@@ -403,6 +421,14 @@ app.post('/files/rename', auth, fop('rename'));
 app.post('/files/delete', auth, fop('rm'));
 app.post('/files/unzip', auth, fop('unzip'));
 app.post('/files/chmod', auth, fop('chmod', (req) => String(req.body.mode || '').trim()));
+app.post('/files/move', auth, awrap(async (req) => {
+  const s = mySite(req, load(), String(req.body.site)), dir = normRel(req.body.p);
+  const from = path.posix.join(dir, okName(req.body.name));
+  const to = normRel(req.body.to);
+  if (to === '/' || to === from || to.startsWith(from + '/')) throw new Error('Invalid destination path');
+  await fm(s, 'rename', from, to);
+  return 'Moved ' + from + ' to ' + to;
+}, (req) => filesUrl(String(req.body.site), normRel(req.body.p)), 'FILE_MOVE'));
 app.get('/files/edit', auth, async (req, res) => {
   const dom = String(req.query.site || ''), rel = normRel(req.query.p);
   try {

@@ -90,19 +90,43 @@ try {
     }
     case 'unzip': {
       if (!fs.statSync(full).isFile()) fail('Not a file');
-      // -: never extract absolute paths or ".." (unzip already strips them); -n would skip, -o overwrites as before
-      cp.execFileSync('unzip', ['-o', '-q', full, '-d', path.dirname(full)], { stdio: 'pipe', timeout: 300000 });
-      // remove any symlinks the archive planted
-      const strip = (dir, depth) => {
-        if (depth > 12) return;
-        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-          const p = path.join(dir, e.name);
-          if (e.isSymbolicLink()) { const t = (() => { try { return fs.realpathSync(p); } catch (x) { return ''; } })(); if (!t || !inside(t)) fs.unlinkSync(p); }
-          else if (e.isDirectory()) strip(p, depth + 1);
+      const parent = path.dirname(full);
+      const entries = cp.execFileSync('unzip', ['-Z1', full], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000 }).split(/\\r?\\n/).filter(Boolean);
+      if (!entries.length || entries.length > 50000) fail('Archive is empty or contains too many entries');
+      // Reject traversal and absolute paths before extraction.
+      for (const name of entries) {
+        const normalized = name.replace(/\\\\/g, '/');
+        if (normalized.startsWith('/') || normalized.split('/').some((x) => x === '..')) fail('Archive contains an unsafe path');
+      }
+      const roots = Array.from(new Set(entries.map((x) => x.replace(/\\\\/g, '/').split('/')[0]).filter(Boolean)));
+      const hasRootFiles = entries.some((x) => !x.replace(/\\\\/g, '/').includes('/'));
+      const flattenRoot = roots.length === 1 && !hasRootFiles;
+      const temp = flattenRoot ? fs.mkdtempSync(path.join(parent, '.hp-extract-')) : parent;
+      try {
+        cp.execFileSync('unzip', ['-o', '-q', full, '-d', temp], { stdio: 'pipe', timeout: 300000 });
+        const strip = (dir, depth) => {
+          if (depth > 16) return;
+          for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name);
+            if (e.isSymbolicLink()) {
+              const target = (() => { try { return fs.realpathSync(p); } catch (x) { return ''; } })();
+              if (!target || !inside(target)) fs.unlinkSync(p);
+            } else if (e.isDirectory()) strip(p, depth + 1);
+          }
+        };
+        strip(temp, 0);
+        if (flattenRoot) {
+          const source = path.join(temp, roots[0]);
+          if (!fs.existsSync(source) || !fs.statSync(source).isDirectory()) fail('Archive root folder is invalid');
+          for (const name of fs.readdirSync(source)) {
+            const from = path.join(source, name), to = path.join(parent, name);
+            if (to === full) continue;
+            fs.cpSync(from, to, { recursive: true, force: true, dereference: false });
+          }
+          fs.rmSync(source, { recursive: true, force: true });
         }
-      };
-      strip(path.dirname(full), 0);
-      out({ ok: 1 }); break;
+      } finally { if (flattenRoot) fs.rmSync(temp, { recursive: true, force: true }); }
+      out({ ok: 1, flattened: flattenRoot }); break;
     }
     default: fail('Unknown operation');
   }

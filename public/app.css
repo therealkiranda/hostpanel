@@ -376,3 +376,27 @@ button.dlg-danger:hover { background: var(--err); border-color: var(--err); filt
 .qrkey { flex: 1 1 240px; min-width: 0; }
 .qrkey pre { margin: 0 0 12px; }
 @media (max-width: 520px) { .qr svg { width: 200px; height: 200px; } .stepper li { flex: 1 1 100%; } }
+
+/* HostPanel 1.1.0 - redesigned site file manager and SSL import */
+.fm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:4px 0 20px}
+.fm-head h2{margin:3px 0 8px;font-size:1.45rem}
+.eyebrow{font-size:.68rem;letter-spacing:.16em;font-weight:800;color:var(--muted);margin:0}
+.fm-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:12px}
+.fm-upload{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border-radius:9px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;overflow:hidden}
+.fm-upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.fm-search{flex:1;min-width:180px}
+.fm-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.fm-tools form{padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.fm-list{overflow-x:auto}
+.fm-list table{min-width:760px}
+.fm-list td:first-child{font-weight:600}
+.fm-list .acts{white-space:normal;min-width:220px}
+.fm-list .acts form{display:inline-flex;margin:2px}
+.fm-list tr[hidden]{display:none}
+.fm-tip{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--accent-soft);font-size:.86rem}
+.ssl-import{margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+.ssl-import summary{cursor:pointer;font-weight:700}
+.ssl-import form{display:grid;gap:12px;margin-top:12px}
+.ssl-import label{display:grid;gap:6px;font-weight:650}
+.ssl-import textarea{width:100%;font:12px/1.5 var(--mono);resize:vertical}
+@media(max-width:700px){.fm-head{display:block}.fm-head>.btn{margin-top:12px}.fm-tools{grid-template-columns:1fr}.fm-toolbar{align-items:stretch}.fm-upload{min-height:42px}.fm-search{width:100%;flex-basis:100%}}

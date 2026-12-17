@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.0.12
+# 🚀 HostPanel 1.1.0
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -324,3 +324,10 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Let's Encrypt is manual** (like CloudPanel): new websites and App Installer sites no longer request a certificate. Open *Manage -> SSL certificate* and press *Issue certificate* when the DNS points to the server. New sites answer on port 443 with the shared self-signed certificate until then, so Cloudflare "Full" and direct https:// visits no longer fail with 525 / QUIC errors.
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
+
+## Version 1.1.0
+- Choose a memorable per-site SSH username and password while creating a website; generated credentials remain available when the fields are left empty.
+- Import custom PEM SSL certificates and private keys from Cloudflare Origin CA or any other certificate provider, with certificate/key matching validation and atomic Nginx activation.
+- Rebuild and validate each website's dedicated Nginx virtual-host configuration from the website management page; missing or broken per-site Nginx links are repaired at panel startup.
+- Improved File Manager workflow, including search, clearer upload/create controls, move actions, and automatic flattening of ZIP archives containing a single top-level directory.
+- Static HTML websites now fall back to `index.html` for client-side routes (React/Vite SPAs), preventing Nginx 404s on refreshed nested routes.

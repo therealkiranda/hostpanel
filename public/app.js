@@ -133,6 +133,15 @@
     });
   }
 
+  // File manager quick filter (keeps the server-rendered listing authoritative).
+  var fmSearch = $('#fmsearch');
+  if (fmSearch) fmSearch.addEventListener('input', function () {
+    var q = fmSearch.value.trim().toLowerCase();
+    $$('[data-file-list] tbody tr').forEach(function (row) {
+      row.hidden = !!q && row.textContent.toLowerCase().indexOf(q) < 0;
+    });
+  });
+
   // generated password helper for forms with [data-gen]
   $$('[data-gen]').forEach(function (b) {
     b.addEventListener('click', function () {
