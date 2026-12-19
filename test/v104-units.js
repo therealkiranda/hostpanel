@@ -145,6 +145,20 @@ const access = require('../lib/access');
     /Unsafe/
   );
 
+  const customUserUnit = runtime.unitText(Object.assign({}, site, {
+    user: 'primelogic',
+    home: '/home/primelogic'
+  }));
+  assert.ok(customUserUnit.includes('User=primelogic') && customUserUnit.includes('Group=primelogic'));
+
+  for (const reserved of ['root', 'www-data', 'ubuntu', 'hpworker']) {
+    assert.throws(
+      () => runtime.unitText(Object.assign({}, site, { user: reserved })),
+      /Unsafe/,
+      'reserved service username: ' + reserved
+    );
+  }
+
   assert.throws(
     () => runtime.unitText(
       Object.assign({}, site, { port: '3010\nUser=root' })
