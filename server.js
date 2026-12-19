@@ -1,5 +1,5 @@
 'use strict';
-// HostPanel 1.1.0 - web server and pages.
+// HostPanel 1.1.1 - web server and pages.
 const express = require('express');
 const session = require('express-session');
 const https = require('https');
@@ -263,6 +263,7 @@ app.post('/sites/nginx/rebuild', auth, wrap((req) => {
 }, siteBack, 'NGINX_REBUILD'));
 app.post('/sites/php', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.updatePhp(String(req.body.domain), Object.assign({}, req.body, { basedir: req.body.basedir === '1' })); }, siteBack, 'PHP_UPDATE'));
 app.post('/sites/keys', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.saveKeys(String(req.body.domain), req.body.keys); }, siteBack, 'SFTP_KEYS'));
+app.post('/sites/ssh-username', auth, wrap((req) => { if (isClient(req)) throw new Error('Only the administrator can change a website Linux username'); mySite(req, load(), req.body.domain); return S.changeSshUsername(String(req.body.domain), req.body.username); }, siteBack, 'SSH_USERNAME_CHANGE'));
 app.post('/sites/ssh-reset', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.resetSftpPassword(String(req.body.domain)); }, siteBack, 'SSH_RESET'));
 app.post('/sites/sftp-reset', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.resetSftpPassword(String(req.body.domain)); }, siteBack, 'SFTP_RESET'));
 app.post('/sites/autossl', auth, wrap((req) => { const d = load(), s = mySite(req, d, req.body.domain); s.autoSsl = req.body.on === '1'; if (s.autoSsl) s.sslTry = null; save(d); return 'Auto-SSL ' + (s.autoSsl ? 'on' : 'off'); }, siteBack, 'AUTOSSL'));
@@ -315,7 +316,7 @@ app.get('/sites/manage', auth, async (req, res) => {
   const keys = S.getKeys(s);
   const nodeVersionForm = '<form class="row" method="post" action="/sites/app" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '"><input type="hidden" name="op" value="node-version">' + sel('nodeVersion', runtime.nodeVersions().map((v) => [v, 'Node.js ' + v]), s.nodeVersion || runtime.nodeVersions().slice(-1)[0]) + '<button class="g">Change Node.js version</button></form>';
   const sftp = '<div class="card"><h2>SSH shell access</h2><p class="muted">Host: this server &middot; Port 22 &middot; Username: <b class="mono">' + esc(s.user) + '</b><br>Full shell access, restricted to this Linux user and its files. No sudo or system-wide package installation.</p><pre class="log">ssh ' + esc(s.user) + '@YOUR_SERVER_IP</pre>' +
-    '<h3>Node.js runtime</h3><p class="muted">Used by this website account for SSH commands and frontend build tools. Node.js websites also use this version for their PM2 app.</p>' + nodeVersionForm +
+    '<form class="row" method="post" action="/sites/ssh-username" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '"><input name="username" value="' + esc(s.user) + '" minlength="3" maxlength="32" pattern="[a-z_][a-z0-9_-]{2,31}" required autocomplete="off"><button class="g">Change SSH username</button></form><p class="muted">Changing the username migrates the Linux account, home directory, SSH keys and managed application service.</p>' + '<h3>Node.js runtime</h3><p class="muted">Used by this website account for SSH commands and frontend build tools. Node.js websites also use this version for their PM2 app.</p>' + nodeVersionForm +
     '<div class="row-acts">' + fbtn(req, '/sites/ssh-reset', { domain: dom }, 'Reset SSH password', 'g', 'data-confirm="Create a new SSH password?"') + '</div>' +
     '<form method="post" action="/sites/keys" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '">' + field('Authorized SSH public keys (one per line)', '<textarea name="keys" rows="3" class="mono" placeholder="ssh-ed25519 AAAA... me@laptop">' + esc(keys) + '</textarea>', 'Keys are optional. Password login is enabled for website SSH accounts.') + '<button class="g">Save SSH keys</button></form><p class="muted">Install packages in your own home: npm global packages use ~/.local, Python packages use --user or a virtual environment. System packages and other websites are protected.</p></div>';
   const clientCard = client ? '' : '<div class="card"><h2>Client access</h2><form class="row" method="post" action="/sites/owner" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '">' +

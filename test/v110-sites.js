@@ -20,6 +20,13 @@ assert(wizard.includes('name="sshUsername"') && wizard.includes('name="sshPasswo
 assert(wizard.includes('sshUsername: f.sshUsername') && wizard.includes('sshPassword: f.sshPassword'));
 assert(apps.includes('sshUsername: form.sshUsername') && apps.includes('sshPassword: form.sshPassword'));
 assert(sites.includes('SITE_USER_RE') && sites.includes('cleanSiteUser(f.sshUsername'));
+assert(sites.includes('function changeSshUsername(') && sites.includes('usermod'));
+assert(sites.includes('const HOME_RE = /^[a-z_][a-z0-9_-]{2,31}$/'));
+assert(fs.readFileSync(path.join(root, 'lib/runtime.js'), 'utf8').includes("/^[a-z_][a-z0-9_-]{2,31}$/"));
+const runtime = require('../lib/runtime');
+const customUnit = runtime.unitText({ type: 'node', user: 'primelogic', port: 4000, home: '/home/primelogic', domain: 'primelogic.com.np' });
+assert(customUnit.includes('User=primelogic') && customUnit.includes('Group=primelogic'), 'Node.js systemd service accepts a custom site username');
+assert(server.includes("app.post('/sites/ssh-username'") && server.includes('Change SSH username'));
 assert(sites.includes('function importSsl(') && sites.includes('The private key does not match the certificate'));
 assert(sites.includes("sslMode: 'custom'") && sites.includes('function rebuildNginx('));
 assert(server.includes("app.post('/sites/ssl/import'") && server.includes("app.post('/sites/nginx/rebuild'"));
@@ -40,4 +47,4 @@ try {
   assert.strictEqual(fs.readFileSync(path.join(web, 'style.css'), 'utf8'), 'body{}');
   assert(!fs.existsSync(path.join(web, 'example')), 'single top-level archive folder is flattened instead of retained');
 } finally { fs.rmSync(home, { recursive: true, force: true }); }
-console.log('HostPanel 1.1.0 SSH, SSL import, Nginx repair and ZIP flatten tests passed.');
+console.log('HostPanel 1.1.1 SSH, SSL import, Nginx repair and ZIP flatten tests passed.');

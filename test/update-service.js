@@ -118,7 +118,7 @@ const waitResult = async (base) => { for (let i = 0; i < 100; i++) { const f = b
   await assert.rejects(() => svc(base, missingFile).startUpdate(runAsync), /missing public\/app.js/);
   const badVersion = release('1.0.9', (top) => w(top + '/package.json', '{"version":"9.9.9"}'));
   await assert.rejects(() => svc(base, badVersion).startUpdate(runAsync), /does not match the signed release/);
-  const syntaxErr = release('1.1.0', (top) => w(top + '/lib/core.js', 'this is not javascript ((('));
+  const syntaxErr = release('1.1.1', (top) => w(top + '/lib/core.js', 'this is not javascript ((('));
   await assert.rejects(() => svc(base, syntaxErr).startUpdate(runAsync), /failed/);
   w(root + '/npm-fails', '1');
   await assert.rejects(() => svc(base, r102).startUpdate(runAsync), /npm/);

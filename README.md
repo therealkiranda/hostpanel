@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.0
+# 🚀 HostPanel 1.1.1
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -325,7 +325,12 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
 
-## Version 1.1.0
+## Version 1.1.1
+- Change an existing website's SSH/Linux username from Manage -> SSH shell access. The migration renames the Linux account and primary group, moves the home directory, preserves files and SSH keys, and rebuilds the related PHP-FPM or Node.js service configuration.
+- Fix Node.js service validation so a safe custom Linux username is accepted instead of requiring the generated `w` + hexadecimal format.
+- Extend safe site-home cleanup validation to support custom usernames without allowing paths outside the configured website home directory.
+
+### Version 1.1.0
 - Choose a memorable per-site SSH username and password while creating a website; generated credentials remain available when the fields are left empty.
 - Import custom PEM SSL certificates and private keys from Cloudflare Origin CA or any other certificate provider, with certificate/key matching validation and atomic Nginx activation.
 - Rebuild and validate each website's dedicated Nginx virtual-host configuration from the website management page; missing or broken per-site Nginx links are repaired at panel startup.

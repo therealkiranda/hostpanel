@@ -377,7 +377,7 @@ button.dlg-danger:hover { background: var(--err); border-color: var(--err); filt
 .qrkey pre { margin: 0 0 12px; }
 @media (max-width: 520px) { .qr svg { width: 200px; height: 200px; } .stepper li { flex: 1 1 100%; } }
 
-/* HostPanel 1.1.0 - redesigned site file manager and SSL import */
+/* HostPanel 1.1.1 - redesigned site file manager and SSL import */
 .fm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:4px 0 20px}
 .fm-head h2{margin:3px 0 8px;font-size:1.45rem}
 .eyebrow{font-size:.68rem;letter-spacing:.16em;font-weight:800;color:var(--muted);margin:0}

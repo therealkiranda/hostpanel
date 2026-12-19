@@ -1,6 +1,6 @@
 {
   "name": "hostpanel",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "HostPanel - multi-tenant hosting control panel for Ubuntu + Nginx + PHP-FPM + MariaDB + PM2",
   "main": "server.js",
