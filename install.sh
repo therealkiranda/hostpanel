@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-<<<<<<< HEAD
-# HostPanel 1.1.3 installer - Ubuntu 22.04 / 24.04 / 26.04.
-=======
 # HostPanel 1.1.4 installer - Ubuntu 22.04 / 24.04 / 26.04.
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 # Run from the unzipped folder:  sudo bash install.sh
 # Safe to run again: it upgrades the panel and keeps your data, sites and databases.
 set -euo pipefail

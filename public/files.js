@@ -81,13 +81,9 @@
 
   // ---------- toolbar ----------
   function btn(label, cls, fn, title) { return h('button', { type: 'button', class: 'fm2-btn ' + (cls || ''), onclick: fn, title: title || label }, label); }
-<<<<<<< HEAD
-  var bUpload = btn('Upload', 'primary', function (ev) { openMenu(ev, uploadMenu(), btnPos(ev)); });
-=======
   var bUpload = btn('Upload', 'primary', function () { el.fileIn.click(); }, 'Upload files from this device');
   var bUpDir = btn('Upload folder', '', function () { el.dirIn.click(); }, 'Upload a whole folder');
   if (coarse) bUpDir.hidden = true;
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
   var bFolder = btn('New folder', '', newFolder), bFile = btn('New file', '', newFile);
   var bPaste = btn('Paste', '', function () { pasteInto(S.path); });
   var bRefresh = btn('Refresh', '', function () { load(S.path, true); });
@@ -98,11 +94,7 @@
     bPaste.disabled = !clip;
     bView.textContent = S.view === 'list' ? 'Grid view' : 'List view';
     el.bar.textContent = '';
-<<<<<<< HEAD
-    el.bar.appendChild(bUpload); el.bar.appendChild(bFolder); el.bar.appendChild(bFile); el.bar.appendChild(bPaste); el.bar.appendChild(bRefresh); el.bar.appendChild(bView);
-=======
     el.bar.appendChild(bUpload); if (!coarse) el.bar.appendChild(bUpDir); el.bar.appendChild(bFolder); el.bar.appendChild(bFile); el.bar.appendChild(bPaste); el.bar.appendChild(bRefresh); el.bar.appendChild(bView);
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
     el.bar.appendChild(h('span', { class: 'fm2-spacer' })); el.bar.appendChild(el.sort); el.bar.appendChild(el.filter);
     var m = h('a', { class: 'fm2-btn', href: MANAGE, text: 'Site' }); el.bar.appendChild(m);
   }
@@ -407,11 +399,7 @@
     var img = h('img', { class: 'fm2-prev', alt: it.n }), cap = h('div', { class: 'muted', text: '' });
     var show = function (i) { idx = (i + imgs.length) % imgs.length; img.src = '/files/preview?' + qs({ site: SITE, p: join(S.path, imgs[idx].n) }); cap.textContent = imgs[idx].n + ' \u00B7 ' + fmtSize(imgs[idx].s) + ' \u00B7 ' + (idx + 1) + '/' + imgs.length; };
     show(Math.max(0, idx));
-<<<<<<< HEAD
-    dialog('Preview', [img, cap], [{ label: 'Previous', cls: imgs.length > 1 ? '' : 'fm2-hidden', get: function () { show(idx - 1); return false; } }, { label: 'Next', cls: imgs.length > 1 ? '' : 'fm2-hidden', get: function () { show(idx + 1); return false; } }, { label: 'Download', get: function () { download([imgs[idx]]); return false; } }, { label: 'Close', cls: 'primary', value: true }], { wide: true });
-=======
     dialog('Preview', [img, cap], [{ label: 'Previous', cls: imgs.length > 1 ? '' : 'fm2-gone', get: function () { show(idx - 1); return false; } }, { label: 'Next', cls: imgs.length > 1 ? '' : 'fm2-gone', get: function () { show(idx + 1); return false; } }, { label: 'Download', get: function () { download([imgs[idx]]); return false; } }, { label: 'Close', cls: 'primary', value: true }], { wide: true });
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
   }
 
   // ---------- editor ----------
@@ -656,11 +644,7 @@
     var fin = function (ok, msg) {
       delete xhrs[id]; upActive--;
       if (ok) { upTotals.done++; j.st.textContent = 'Done'; j.st.className = 'st good'; j.bar.style.width = '100%'; if (ARCH.test(name) && !sub && j.dir === S.path) row.appendChild(btn('Extract', '', function () { var it = byName(name); if (it) extractDialog(it); else load(S.path, true, true).then(function () { var it2 = byName(name); if (it2) extractDialog(it2); }); })); }
-<<<<<<< HEAD
-      else { upTotals.fail++; j.st.textContent = msg || 'Failed'; j.st.className = 'st bad'; }
-=======
       else { upTotals.fail++; j.st.textContent = msg || 'Failed'; j.st.className = 'st bad'; fail(new Error(rel + ': ' + (msg || 'upload failed'))); }
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
       drawUploads(); pump();
       if (!upActive && !upQueue.length) load(S.path, true, true);
     };

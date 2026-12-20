@@ -406,11 +406,7 @@ button.dlg-danger:hover { background: var(--err); border-color: var(--err); filt
 textarea.ed { min-height: 320px; white-space: pre; tab-size: 2; overflow: auto; }
 
 /* HostPanel 1.1.2 - advanced file manager (drag and drop, context menu, long-press, mobile) */
-<<<<<<< HEAD
-.fm2-hidden { display: none !important; }
-=======
 .fm2-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 .fm2-wrap { position: relative; }
 .fm2-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .fm2-spacer { flex: 1 1 auto; }
@@ -534,7 +530,4 @@ textarea.ed { min-height: 320px; white-space: pre; tab-size: 2; overflow: auto; 
   .fm2-box { padding: 16px; }
   .fm2-ed { height: 50vh; }
 }
-<<<<<<< HEAD
-=======
 .fm2-gone { display: none !important; }
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)

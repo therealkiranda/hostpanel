@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-# 🚀 HostPanel 1.1.3
-=======
 # 🚀 HostPanel 1.1.4
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -329,12 +325,9 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
 
-<<<<<<< HEAD
-=======
 ## Version 1.1.4
 - File manager: the **Upload** button now opens the file chooser directly (one tap on a phone or tablet), with a separate **Upload folder** button on computers. Upload errors are also shown as a message, not only in the progress panel. The hidden file inputs are no longer `display:none`, which some mobile browsers handle badly.
 
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 ## Version 1.1.3
 - **New file manager** (Files page, for administrators and clients): drag-and-drop upload of files *and whole folders* with progress, list and grid views, sorting, instant filter and subfolder search, multi-select (checkboxes, Ctrl/Shift-click, select all), and a context menu on right-click or **press-and-hold on a phone or tablet** with Open/Edit, Download, Rename, Copy, Cut, Paste, Duplicate, Compress (ZIP or TAR.GZ), Extract, Permissions (chmod with a checkbox grid and recursive option), Properties and Delete. Drag items onto a folder or breadcrumb to move them (hold Ctrl/Alt to copy). Built-in code editor (Tab, Ctrl+S, unsaved-change warning), image preview, keyboard shortcuts (Ctrl+A/C/X/V, Del, F2, Enter, Backspace) and a layout made for touch screens.
 - Extracting a ZIP/TAR/TAR.GZ asks what to do when the archive contains one top-level folder: move its contents up one level (so `example/index.html` lands as `index.html`) or keep the folder. Archives with several top-level items are never flattened.

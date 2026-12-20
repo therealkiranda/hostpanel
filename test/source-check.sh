@@ -29,11 +29,7 @@ node test/nginx-template-smoke.js
 node test/username-validation.js
 bash -n install.sh
 for t in apps-engine apps-handlers apps-download apps-e2e motd v104-units clients-e2e mail-starttls reset-e2e billing-api qr passwords v110-sites v112-vhost v112-files v112-delete; do grep -q "test/$t.js" package.json; done
-<<<<<<< HEAD
-grep -q '"version": "1.1.3"' package.json
-=======
 grep -q '"version": "1.1.4"' package.json
->>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 grep -q 'function saveVhost' lib/sites.js
 grep -q "app.post('/sites/vhost/save'" server.js
 grep -q "app.post('/account/username'" lib/routes/account.js
