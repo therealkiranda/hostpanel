@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.5
+# 🚀 HostPanel 1.1.6
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -192,6 +192,11 @@ sudo hostpanel-cli disable-2fa
 
 # Remove IP restrictions on Port 8443
 sudo hostpanel-cli open-port
+
+# PHP-FPM: show each website's pool vs. the PHP version in the panel database, and repair duplicates
+sudo hostpanel-cli pools
+sudo hostpanel-cli fix-pools --dry-run
+sudo hostpanel-cli fix-pools
 ```
 
 ### Troubleshooting Quick Reference
@@ -324,6 +329,11 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Let's Encrypt is manual** (like CloudPanel): new websites and App Installer sites no longer request a certificate. Open *Manage -> SSL certificate* and press *Issue certificate* when the DNS points to the server. New sites answer on port 443 with the shared self-signed certificate until then, so Cloudflare "Full" and direct https:// visits no longer fail with 525 / QUIC errors.
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
+
+## Version 1.1.6
+- **Fix: the same website pool could end up in two PHP versions** (for example `/etc/php/8.5/fpm/pool.d/primelogic.conf` and `/etc/php/8.6/fpm/pool.d/primelogic.conf`, both listening on `/run/php/primelogic.sock`). The older PHP-FPM then failed with *Another FPM instance seems to already listen on /run/php/primelogic.sock*. Cause, in *Manage -> PHP settings*: the old version's pool was removed only from the one version the database remembered and any failure while doing so was ignored; the new version was reloaded while the old master still held the socket; and a failed change was rolled back by restarting only the old version, so the new version's master kept the socket and a possibly empty pool file could be restored.
+- **A website now always has exactly one pool, in the PHP version stored in the panel database.** Changing the PHP version (1) writes the new pool, (2) removes this website's pool from *every* other PHP version, backing it up first, (3) reloads the versions that gave it up so they release the socket, (4) waits for the socket to be free, (5) reloads the chosen version. A failure rolls back to one pool in the old version and reloads every involved version. Creating, renaming (SSH username) and deleting a website also clear stray copies. Only the PHP-FPM versions involved are reloaded - never a blind restart of all of them. The socket path, the Nginx vhost, the global PHP-FPM configuration, the phpMyAdmin pool and other websites are never changed.
+- **Existing duplicates are repaired automatically** at panel start, and on demand: `sudo hostpanel-cli pools` shows, per website, the database PHP version, the pool files on disk and which PHP-FPM owns the socket; `sudo hostpanel-cli fix-pools --dry-run` shows what would change; `sudo hostpanel-cli fix-pools` removes the stray pools (backups in `/opt/hostpanel/data/pool-backups/`) and reloads only those versions. The version in the panel database always wins.
 
 ## Version 1.1.5
 - **File manager menu fixed.** The right-click / press-and-hold / ⋯ menu no longer closes the instant it opens. Causes fixed: a late "click" after lifting your finger from a long press, and phone address-bar scroll/resize events, both closed the menu. The menu now closes only when you start a new press outside it, press Escape, or really scroll the page on a computer. On phones and tablets it is a bottom sheet with a **Close** button.
