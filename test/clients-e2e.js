@@ -156,6 +156,16 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   r = await call('GET', '/sites/manage?domain=example.com', { jar: C }); assert.ok(!r.text.includes('Delete website') && !r.text.includes('Client access'), 'no delete / assignment for clients');
   for (const p of ['/sites/manage?domain=other.com', '/files?site=other.com&p=/public_html', '/cron?site=other.com', '/logs?site=other.com&type=error', '/files/edit?site=other.com&p=/public_html/a.txt']) assert.equal((await call('GET', p, { jar: C })).status, 404, 'foreign website: ' + p);
   for (const p of ['/files?site=example.com&p=/public_html', '/cron?site=example.com', '/logs?site=example.com', '/databases', '/backups', '/tasks', '/account']) assert.equal((await call('GET', p, { jar: C })).status, 200, p);
+  { // new file manager API: a client reaches only their own website
+    const ct = await getCsrf(C), H = { 'X-CSRF-Token': ct, 'Content-Type': 'application/json' };
+    assert.equal((await call('GET', '/files/api/list?site=example.com&p=/public_html', { jar: C })).status, 200);
+    for (const [m, u] of [['GET', '/files/api/list?site=other.com&p=/public_html'], ['GET', '/files/preview?site=other.com&p=/public_html/a.png'], ['GET', '/files/zipdl?site=other.com&p=/public_html&n=%5B%22a%22%5D'], ['POST', '/files/api/mkdir?site=other.com'], ['POST', '/files/api/delete?site=other.com'], ['POST', '/files/api/paste?site=other.com']]) {
+      const x = await call(m, u, { jar: C, headers: H, body: m === 'POST' ? JSON.stringify({ p: '/public_html', name: 'zz', names: ['a'], paths: ['/public_html/a'], dest: '/public_html' }) : undefined });
+      assert.ok(x.status === 404 || x.status === 400, 'foreign website API: ' + u + ' -> ' + x.status);
+    }
+    assert.equal((await call('POST', '/files/api/mkdir?site=example.com', { jar: C, headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 403, 'CSRF required');
+    assert.ok([403, 404].includes((await call('GET', '/files/api/nonsense?site=example.com', { jar: C })).status), 'unknown API routes are not served');
+  }
   for (const p of ['/settings', '/services', '/security', '/updates', '/audit', '/api-keys', '/users', '/users/manage?id=' + kiran.id, '/sites/new', '/sites/new/node', '/sites/new/python']) assert.equal((await call('GET', p, { jar: C })).status, 403, 'admin-only: ' + p);
   const dbBefore = fs.readFileSync(BASE + '/data/db.json', 'utf8');
   for (const [url, form] of [['/sites/delete', { domain: 'example.com', confirm: 'example.com' }], ['/users/add', { username: 'evil1', email: 'e@e.co', password: 'Evil-Password-123' }], ['/services/action', { name: 'nginx', action: 'stop' }], ['/settings/email', { email: 'x@y.co' }], ['/backups/all', {}], ['/backups/schedule', {}], ['/tools/install', { id: 'python' }], ['/sites/owner', { domain: 'example.com', ownerId: 'system' }], ['/sites/new/node', { domain: 'n.example.com' }], ['/account/username', { username: 'x' }], ['/databases/assign', { name: 'shop_db', site: '' }]]) {

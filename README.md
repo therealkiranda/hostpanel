@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.1
+# 🚀 HostPanel 1.1.2
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -325,7 +325,19 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
 
-## Version 1.1.1
+## Version 1.1.2
+- **Fix: SSL could not be activated on a website** (nginx error `unknown directive "\n"`). The 1.1.0/1.1.1 vhost generator wrote a literal backslash-n instead of a line break into the certificate lines, so Nginx refused every HTTPS vhost (Let's Encrypt and imported certificates alike). The vhost is generated correctly again, and a file written by the faulty version is regenerated at panel start.
+- **Manual Nginx file for every website** (like CloudPanel): *Manage -> Nginx configuration (vhost)* shows the site's real file and lets the administrator edit it. A save is checked with `nginx -t` before Nginx is reloaded and the previous file is restored if Nginx refuses it; a rejected edit stays in the editor. While a custom file is saved HostPanel does not overwrite it (a suspension still always takes effect). *Load HostPanel default* puts the generated file in the editor and *Reset to default* hands the file back to HostPanel.
+- Fix: SSH passwords containing the letters `r` or `n` were wrongly rejected when creating a website.
+- Deleting a website now also removes a Let's Encrypt certificate that was issued but never activated, so re-creating the same domain starts clean.
+- A private key protected by a passphrase is refused with clear instructions when importing a certificate.
+- Client logins can import an SSL certificate for their own websites.
+- **New file manager** (Files page, for administrators and clients): drag-and-drop upload of files *and whole folders* with progress, list and grid views, sorting, instant filter and subfolder search, multi-select (checkboxes, Ctrl/Shift-click, select all), and a context menu on right-click or **press-and-hold on a phone or tablet** with Open/Edit, Download, Rename, Copy, Cut, Paste, Duplicate, Compress (ZIP or TAR.GZ), Extract, Permissions (chmod with a checkbox grid and recursive option), Properties and Delete. Drag items onto a folder or breadcrumb to move them (hold Ctrl/Alt to copy). Built-in code editor (Tab, Ctrl+S, unsaved-change warning), image preview, keyboard shortcuts (Ctrl+A/C/X/V, Del, F2, Enter, Backspace) and a layout made for touch screens.
+- Extracting a ZIP/TAR/TAR.GZ asks what to do when the archive contains one top-level folder: move its contents up one level (so `example/index.html` lands as `index.html`) or keep the folder. Archives with several top-level items are never flattened.
+- Fix: the previous extractor read the archive listing as a single text line, so a ZIP with several top-level items could be treated as having one folder and lose files. Extraction now lists entries correctly, drops `__MACOSX`, `.DS_Store` and symbolic links pointing outside the site, and refuses entries that try to leave the destination.
+- Files copied, moved or extracted into `public_html` keep the group permissions Nginx needs, so they are served instead of returning 403.
+
+### Version 1.1.1
 - Change an existing website's SSH/Linux username from Manage -> SSH shell access. The migration renames the Linux account and primary group, moves the home directory, preserves files and SSH keys, and rebuilds the related PHP-FPM or Node.js service configuration.
 - Fix Node.js service validation so a safe custom Linux username is accepted instead of requiring the generated `w` + hexadecimal format.
 - Extend safe site-home cleanup validation to support custom usernames without allowing paths outside the configured website home directory.

@@ -1,5 +1,5 @@
 'use strict';
-// HostPanel 1.1.1 - web server and pages.
+// HostPanel 1.1.2 - web server and pages.
 const express = require('express');
 const session = require('express-session');
 const https = require('https');
@@ -43,7 +43,7 @@ const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 12);
 const app = express();
 app.disable('x-powered-by');
 const ASSET = {};
-['app.css:text/css', 'app.js:application/javascript'].forEach((x) => { const [n, t] = x.split(':'); ASSET['/' + n] = { t, b: fs.readFileSync(path.join(__dirname, 'public', n)) }; });
+['app.css:text/css', 'app.js:application/javascript', 'files.js:application/javascript'].forEach((x) => { const [n, t] = x.split(':'); ASSET['/' + n] = { t, b: fs.readFileSync(path.join(__dirname, 'public', n)) }; });
 fs.readdirSync(path.join(__dirname, 'public', 'fonts')).filter((n) => /^[a-z0-9-]+\.woff2$/.test(n)).forEach((n) => { ASSET['/fonts/' + n] = { t: 'font/woff2', b: fs.readFileSync(path.join(__dirname, 'public', 'fonts', n)) }; });
 ASSET['/favicon.svg'] = { t: 'image/svg+xml', b: Buffer.from(ui.FAVICON) };
 
@@ -61,7 +61,8 @@ app.use((req, res, next) => {
   let h = hits.get(k);
   if (!h || h.r < t) { h = { n: 0, r: t + 60000 }; hits.set(k, h); }
   if (hits.size > 20000) hits.clear();
-  if (++h.n > 600) return res.status(429).send('Too many requests');
+  h.n += /^\/files\/(api\/|upload$|preview$)/.test(req.path) ? 0.1 : 1;
+  if (h.n > 600) return res.status(429).send('Too many requests');
   next();
 });
 app.use((req, res, next) => {
@@ -93,9 +94,18 @@ app.use((req, res, next) => {
 });
 const smallBody = express.urlencoded({ extended: false, limit: '20kb' });
 const bigBody = express.urlencoded({ extended: false, limit: '4mb' });
+// JSON bodies for the file manager API (hand-written so it works without express.json); small and signed-in only
+const jsonBody = (req, res, next) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Login required' });
+  const chunks = []; let n = 0, dead = false;
+  req.on('data', (x) => { if (dead) return; n += x.length; if (n > 4 * 1048576) { dead = true; res.status(413).json({ error: 'Request too large' }); req.destroy(); } else chunks.push(x); });
+  req.on('end', () => { if (dead) return; try { const t = Buffer.concat(chunks).toString('utf8'); req.body = t ? JSON.parse(t) : {}; } catch (e) { return res.status(400).json({ error: 'Bad request' }); } next(); });
+  req.on('error', () => {});
+};
 app.use((req, res, next) => {
   if (req.path === '/files/upload') { req.body = {}; return next(); }
-  if (req.path === '/files/save' || req.path === '/sites/ssl/import') return req.session.user ? bigBody(req, res, next) : res.status(401).send('Login required');
+  if (req.method === 'POST' && req.path.startsWith('/files/api/')) return jsonBody(req, res, next);
+  if (req.path === '/files/save' || req.path === '/sites/ssl/import' || req.path === '/sites/vhost/save') return req.session.user ? bigBody(req, res, next) : res.status(401).send('Login required');
   smallBody(req, res, next);
 });
 // CSRF. Sessions are only ever created for the login page and for signed-in admins, so scanners
@@ -261,6 +271,22 @@ app.post('/sites/nginx/rebuild', auth, wrap((req) => {
   mySite(req, load(), req.body.domain);
   return S.rebuildNginx(String(req.body.domain));
 }, siteBack, 'NGINX_REBUILD'));
+// Manual Nginx vhost editor: administrator only (a client login is also blocked by the allowlist in lib/access.js).
+app.post('/sites/vhost/save', auth, (req, res) => {
+  let ok = true;
+  try {
+    if (isClient(req)) throw new Error('Only the administrator can edit the Nginx configuration');
+    mySite(req, load(), req.body.domain);
+    req.session.flash = { t: 'ok', m: S.saveVhost(String(req.body.domain), req.body.content) };
+  } catch (e) {
+    ok = false; req.session.flash = { t: 'err', m: errMsg(e) };
+    // keep what was typed, so a rejected configuration is never lost
+    if (!isClient(req)) req.session.vhostDraft = { domain: String(req.body.domain || ''), content: String(req.body.content || '').slice(0, 262144) };
+  }
+  audit(req, 'VHOST_SAVE' + (ok ? '' : ' FAILED'), String(req.body.domain || ''));
+  res.redirect(siteBack(req) + '#vhost');
+});
+app.post('/sites/vhost/reset', auth, wrap((req) => { if (isClient(req)) throw new Error('Only the administrator can edit the Nginx configuration'); mySite(req, load(), req.body.domain); return S.resetVhost(String(req.body.domain)); }, siteBack, 'VHOST_RESET'));
 app.post('/sites/php', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.updatePhp(String(req.body.domain), Object.assign({}, req.body, { basedir: req.body.basedir === '1' })); }, siteBack, 'PHP_UPDATE'));
 app.post('/sites/keys', auth, wrap((req) => { mySite(req, load(), req.body.domain); return S.saveKeys(String(req.body.domain), req.body.keys); }, siteBack, 'SFTP_KEYS'));
 app.post('/sites/ssh-username', auth, wrap((req) => { if (isClient(req)) throw new Error('Only the administrator can change a website Linux username'); mySite(req, load(), req.body.domain); return S.changeSshUsername(String(req.body.domain), req.body.username); }, siteBack, 'SSH_USERNAME_CHANGE'));
@@ -332,9 +358,24 @@ app.get('/sites/manage', auth, async (req, res) => {
     return a === 'wordpress' ? '<a class=\"btn g s\" href=\"/sites/new/wordpress?' + q({ site: dom }) + '\">Install another WordPress in a sub-folder</a>' : '';
   }).filter(Boolean).join(' ') : '';
   const appsCard = !S.hasPhp(s.type) ? '' : '<div class="card"><h2>Applications</h2>' + (appRows ? '<ul class="plain">' + appRows + '</ul>' : '<p class="muted">No application was installed here with HostPanel.</p>') + '<div class="row-acts">' + installBtns + '</div></div>';
-  page(req, res, dom, dnsHtml + '<p><a href="/sites">&larr; All websites</a></p><div class="grid two">' + overview +
-    '<div class="card"><h2>Nginx configuration</h2><p class="muted">A dedicated virtual-host file is maintained for this domain. Rebuild validates the configuration with <span class="mono">nginx -t</span> before reloading Nginx.</p><p class="mono">' + esc('/etc/nginx/sites-available/' + dom + '.conf') + '</p>' +
-    fbtn(req, '/sites/nginx/rebuild', { domain: dom }, 'Rebuild and validate Nginx config', 'g') + '</div>' + ssl + appCard + appsCard + phpCard + sftp + clientCard + '</div>' + danger);
+  let nginxCard = '';
+  if (!client) {
+    const v = S.getVhost(dom), draft = req.session.vhostDraft && req.session.vhostDraft.domain === dom ? req.session.vhostDraft : null; delete req.session.vhostDraft;
+    const text = draft ? draft.content : (req.query.vhost === 'default' ? v.generated : v.content);
+    nginxCard = '<div class="card wide" id="vhost"><h2>Nginx configuration (vhost)</h2><p>' + (v.custom ? badge('Custom - edited by hand', 'warn') : badge('Managed by HostPanel', 'ok')) + ' ' + (v.enabled ? badge('Enabled', 'ok') : badge('Not enabled', 'err')) +
+      ' <span class="mono">' + esc(v.file) + '</span></p>' +
+      '<p class="muted">Each website has its own Nginx virtual-host file, like CloudPanel. Edit it below: the file is checked with <span class="mono">nginx -t</span> before Nginx is reloaded, and the previous file is restored automatically if Nginx refuses the new one. While a custom file is saved here HostPanel will not overwrite it' +
+      (v.custom && v.ssl ? '. After you issue or import an SSL certificate, press <b>Load HostPanel default</b> and save, so the https block is created' : '') + '.</p>' +
+      (draft ? '<div class="flash err">Your last edit was not saved. It is shown again below so you can correct it.</div>' : '') +
+      (req.query.vhost === 'default' ? '<div class="flash ok">The HostPanel default is loaded in the editor. Nothing is saved until you press <b>Save and reload Nginx</b>.</div>' : '') +
+      '<form method="post" action="/sites/vhost/save" data-nolock>' + csrf(req) + '<input type="hidden" name="domain" value="' + esc(dom) + '">' +
+      '<textarea class="ed mono" name="content" rows="22" spellcheck="false" wrap="off" aria-label="Nginx virtual host for ' + esc(dom) + '">' + esc(text) + '</textarea>' +
+      '<p><button>Save and reload Nginx</button></p></form>' +
+      '<div class="row-acts"><a class="btn g s" href="/sites/manage?' + q({ domain: dom, vhost: 'default' }) + '#vhost">Load HostPanel default</a> ' +
+      fbtn(req, '/sites/nginx/rebuild', { domain: dom }, 'Re-apply and test', 'g') + ' ' +
+      (v.custom ? fbtn(req, '/sites/vhost/reset', { domain: dom }, 'Reset to default', 'd', 'data-confirm="Remove your custom Nginx configuration? HostPanel will generate the default file again."') : '') + '</div></div>';
+  }
+  page(req, res, dom, dnsHtml + '<p><a href="/sites">&larr; All websites</a></p><div class="grid two">' + overview + nginxCard + ssl + appCard + appsCard + phpCard + sftp + clientCard + '</div>' + danger);
 });
 
 /* logs */
@@ -381,34 +422,13 @@ app.get('/backups/download', auth, (req, res) => {
 
 /* ================= file manager ================= */
 const filesUrl = (dom, p) => '/files?' + q({ site: dom, p });
-app.get('/files', auth, async (req, res) => {
+const filesUi = require('./lib/routes/files')({ app, auth, page, csrf, esc, q, c, load, audit, sys, mySite, fm, fmOpts, WORKER, normRel, okName, tmpName, errMsg });
+app.get('/files', auth, (req, res) => {
   const d = load(), dom = String(req.query.site || '');
   if (!dom) return page(req, res, 'File Manager', '<div class="grid">' + (mySites(req, d).map((s) => '<a class="card" href="' + filesUrl(s.domain, '/public_html') + '"><small>Open files</small><div class="big">' + esc(s.domain) + '</div></a>').join('') || '<div class="card empty">No websites yet.</div>') + '</div>');
-  let s, rel = normRel(req.query.p), items;
-  try { s = mySite(req, d, dom); items = JSON.parse(await fm(s, 'ls', rel)); } catch (e) { req.session.flash = { t: 'err', m: errMsg(e) }; return res.redirect(s && rel !== '/' ? filesUrl(dom, '/') : '/files'); }
-  items.sort((a, b) => ((a.t === 'd') !== (b.t === 'd') ? (a.t === 'd' ? -1 : 1) : a.n.toLowerCase().localeCompare(b.n.toLowerCase())));
-  const parts = rel.split('/').filter(Boolean);
-  const crumbs = '<a href="' + filesUrl(dom, '/') + '">home</a>' + parts.map((x, i) => '<span>/</span><a href="' + filesUrl(dom, '/' + parts.slice(0, i + 1).join('/')) + '">' + esc(x) + '</a>').join('');
-  const rows = items.map((it) => {
-    const p = path.posix.join(rel, it.n), base = { site: dom, p: rel, name: it.n };
-    const nameCell = it.t === 'd' ? '<a href="' + filesUrl(dom, p) + '"><b>' + esc(it.n) + '/</b></a>' : (it.t === 'f' && it.s <= 1048576 ? '<a href="/files/edit?' + q({ site: dom, p }) + '">' + esc(it.n) + '</a>' : esc(it.n) + (it.t === 'l' ? ' &rarr;' : ''));
-    const acts = (it.t === 'f' ? '<a class="btn g s" href="/files/download?' + q({ site: dom, p }) + '">Download</a>' : '') +
-      (it.t === 'f' && /\.zip$/i.test(it.n) ? fbtn(req, '/files/unzip', base, 'Extract', 'g', 'data-confirm="Extract here (overwrites existing files)?"') : '') +
-      fbtn(req, '/files/rename', Object.assign({ to: '' }, base), 'Rename', 'g', 'data-prompt="New name" data-field="to" data-default="' + esc(it.n) + '"') +
-      fbtn(req, '/files/move', Object.assign({ to: '' }, base), 'Move', 'g', 'data-prompt="Move to path (relative to site home, e.g. /public_html/index.html)" data-field="to" data-default="' + esc(path.posix.join(rel, it.n)) + '"') +
-      fbtn(req, '/files/chmod', Object.assign({ mode: '' }, base), 'Chmod', 'g', 'data-prompt="Mode (e.g. 644 or 755)" data-field="mode" data-default="' + esc(it.p) + '"') +
-      fbtn(req, '/files/delete', base, 'Delete', 'd', 'data-confirm="Delete ' + esc(it.n) + '? This cannot be undone."');
-    return '<tr><td>' + nameCell + '</td><td>' + (it.t === 'd' ? '-' : fmtSize(it.s)) + '</td><td>' + fmtDate(it.m) + '</td><td class="mono">' + esc(it.p) + '</td><td class="acts">' + acts + '</td></tr>';
-  });
-  const hid = '<input type="hidden" name="site" value="' + esc(dom) + '"><input type="hidden" name="p" value="' + esc(rel) + '">';
-  const up = rel === '/' ? '' : '<a href="' + filesUrl(dom, path.posix.dirname(rel)) + '">&uarr; Up</a><span>&middot;</span>';
-  page(req, res, 'Files: ' + dom, '<div class="fm-head"><div><p class="eyebrow">FILE MANAGER</p><h2>' + esc(dom) + '</h2><div class="crumbs">' + up + crumbs + '</div></div><a class="btn g s" href="/sites/manage?' + q({ domain: dom }) + '">Website settings</a></div>' +
-    '<div class="fm-toolbar"><label class="fm-upload"><span>Upload files</span><input type="file" id="up" multiple data-site="' + esc(dom) + '" data-path="' + esc(rel) + '" data-csrf="' + esc(req.session.csrf) + '"></label>' +
-    '<input class="fm-search" type="search" id="fmsearch" placeholder="Search files and folders..."><span id="upstat" class="muted"></span></div>' +
-    '<div class="fm-tools"><form class="row" method="post" action="/files/mkdir">' + csrf(req) + hid + '<input name="name" placeholder="New folder name" required><button class="g">New folder</button></form>' +
-    '<form class="row" method="post" action="/files/touch">' + csrf(req) + hid + '<input name="name" placeholder="New file name" required><button class="g">New file</button></form></div>' +
-    '<div class="fm-list" data-file-list>' + table(['Name', 'Size', 'Modified', 'Permissions', 'Actions'], rows, 'This folder is empty. Upload files or create a folder to get started.') + '</div>' +
-    '<p class="muted fm-tip">Tip: ZIP files are extracted into this folder. If the archive contains one top-level folder (for example <span class="mono">example/index.html</span>), HostPanel automatically moves its contents up one level.</p>');
+  let s;
+  try { s = mySite(req, d, dom); } catch (e) { req.session.flash = { t: 'err', m: errMsg(e) }; return res.redirect('/files'); }
+  filesUi.shell(req, res, s, normRel(req.query.p));
 });
 const fback = (req) => filesUrl(String(req.body.site), normRel(req.body.p));
 const fop = (op, extra) => awrap(async (req) => {

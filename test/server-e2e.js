@@ -149,6 +149,13 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     r = await call('GET', p, { jar: A }); assert.equal(r.status, 200, p + ' -> ' + r.status + ' ' + r.text.slice(0, 200));
   }
   assert.equal((await call('GET', '/sites/manage?domain=nope.example', { jar: A })).status, 302);
+  // manual Nginx vhost editor: shown to the administrator with the real/default file, and a rejected edit is not lost
+  r = await call('GET', '/sites/manage?domain=example.com', { jar: A });
+  assert.ok(r.text.includes('Nginx configuration (vhost)') && r.text.includes('action="/sites/vhost/save"') && r.text.includes('Custom virtual host for example.com'), 'vhost editor card');
+  r = await post(A, '/sites/vhost/save', { domain: 'example.com', content: '   ' }); assert.equal(r.status, 302);
+  r = await call('GET', r.headers.location.split('#')[0], { jar: A });
+  assert.ok(/The configuration is empty/.test(r.text) && r.text.includes('Your last edit was not saved'), 'rejected edit is explained and shown again');
+  r = await call('GET', '/sites/manage?domain=example.com', { jar: A }); assert.ok(!r.text.includes('Your last edit was not saved'), 'the draft is shown once');
 
   /* ---------- 1.0.8: design assets, strict CSP, and the Billing API key page ---------- */
   r = await call('GET', '/fonts/geist-latin-wght-normal.woff2', {}); assert.equal(r.status, 200); assert.match(r.headers['content-type'], /font\/woff2/); assert.ok(r.text.length > 1000, 'font is served');
@@ -211,7 +218,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   await post(A, '/files/mkdir', { site: 'example.com', p: '/../../../etc', name: 'zz' }); assert.ok(!fs.existsSync('/etc/zz'), 'a ../ path can never reach the real /etc (it is re-rooted inside the site folder)');
   // symlink inside the site pointing outside is refused
   fs.mkdirSync(T + '/outside'); fs.writeFileSync(T + '/outside/secret.txt', 'secret'); fs.symlinkSync(T + '/outside', f('link'));
-  r = await flashOf(A, '/files?site=example.com&p=/public_html/link'); assert.match(r.flash, /escapes the site folder/);
+  r = await call('GET', '/files/api/list?site=example.com&p=/public_html/link', { jar: A }); assert.equal(r.status, 400); assert.match(JSON.parse(r.text).error, /escapes the site folder/);
   r = await call('GET', '/files/download?site=example.com&p=/public_html/link/secret.txt', { jar: A }); assert.equal(r.status, 400);
   // upload (PUT stream) + download
   const csrf = await getCsrf(A), payload = crypto.randomBytes(300000);
@@ -232,6 +239,33 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const bigSave = post(A, '/files/save', { site: 'example.com', p: '/public_html/big.txt', content: 'z'.repeat(1000000) });
   const t0 = Date.now(); const quick = await call('GET', '/login', { jar: jar() }); assert.equal(quick.status, 200);
   await bigSave; assert.equal(fs.statSync(f('big.txt')).size, 1000000);
+
+  /* ---------- new file manager API (1.1.2) ---------- */
+  const api = async (method, op, qs, body, hdr) => { const csrfT = await getCsrf(A); return call(method, '/files/api/' + op + '?site=example.com' + (qs || ''), { jar: A, headers: Object.assign({ 'X-CSRF-Token': csrfT, 'Content-Type': 'application/json' }, hdr || {}), body: body === undefined ? undefined : JSON.stringify(body) }); };
+  r = await call('GET', '/files?site=example.com&p=/public_html', { jar: A }); assert.equal(r.status, 200); assert.ok(r.text.includes('id="fm"') && r.text.includes('/files.js'), 'shell page loads the file manager script');
+  r = await call('GET', '/files.js', { jar: A }); assert.equal(r.status, 200); assert.match(r.headers['content-type'], /javascript/);
+  r = await api('GET', 'list', '&p=/public_html'); assert.equal(r.status, 200); assert.ok(JSON.parse(r.text).items.some((i) => i.n === 'b.txt'));
+  r = await api('POST', 'mkdir', '', { p: '/public_html', name: 'apidir' }); assert.equal(r.status, 200); assert.ok(fs.statSync(f('apidir')).isDirectory());
+  r = await api('POST', 'mkdir', '', { p: '/public_html', name: '../x' }); assert.equal(r.status, 400);
+  r = await call('POST', '/files/api/mkdir?site=example.com', { jar: A, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p: '/public_html', name: 'nocsrf' }) }); assert.equal(r.status, 403, 'JSON POST needs the CSRF header'); assert.ok(!fs.existsSync(f('nocsrf')));
+  r = await api('POST', 'paste', '', { paths: ['/public_html/b.txt'], dest: '/public_html/apidir', move: false }); assert.equal(JSON.parse(r.text).done, 1); assert.ok(fs.existsSync(f('apidir/b.txt')));
+  r = await api('POST', 'paste', '', { paths: ['/public_html/b.txt'], dest: '/public_html/apidir', move: false }); assert.deepEqual(JSON.parse(r.text).conflicts, ['b.txt']);
+  r = await api('POST', 'chmod', '', { paths: ['/public_html/apidir'], mode: '750', recursive: true }); assert.equal(r.status, 200);
+  r = await api('POST', 'chmod', '', { paths: ['/public_html/apidir'], mode: '9' }); assert.equal(r.status, 400);
+  r = await api('POST', 'save', '', { p: '/public_html/apidir/b.txt', content: 'api saved', mtime: 1 }); assert.equal(r.status, 409, 'stale editor is refused');
+  r = await api('POST', 'save', '', { p: '/public_html/apidir/b.txt', content: 'api saved' }); assert.equal(r.status, 200); assert.equal(fs.readFileSync(f('apidir/b.txt'), 'utf8'), 'api saved');
+  r = await api('POST', 'zip', '', { p: '/public_html', names: ['apidir'], archive: 'apidir' }); assert.equal(JSON.parse(r.text).name, 'apidir.zip');
+  r = await call('GET', '/files/zipdl?site=example.com&p=/public_html&n=' + encodeURIComponent('["apidir"]'), { jar: A }); assert.equal(r.status, 200); assert.equal(r.buf.slice(0, 2).toString(), 'PK'); assert.match(r.headers['content-disposition'], /apidir\.zip/);
+  r = await api('POST', 'extract', '', { path: '/public_html/apidir.zip', dest: '/public_html', folder: 'unz', flatten: 'no' }); assert.equal(r.status, 200); assert.ok(fs.existsSync(f('unz/apidir/b.txt')));
+  r = await api('GET', 'search', '&p=/public_html&q=b.txt'); assert.ok(JSON.parse(r.text).items.length >= 2);
+  fs.writeFileSync(f('pic.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64'));
+  r = await call('GET', '/files/preview?site=example.com&p=/public_html/pic.png', { jar: A }); assert.equal(r.status, 200); assert.equal(r.headers['content-type'], 'image/png'); assert.equal(r.headers['x-content-type-options'], 'nosniff');
+  r = await call('GET', '/files/preview?site=example.com&p=/public_html/b.txt', { jar: A }); assert.equal(r.status, 400, 'only images are previewed');
+  r = await api('POST', 'delete', '', { p: '/public_html', names: ['apidir', 'unz', 'apidir.zip'] }); assert.equal(JSON.parse(r.text).deleted, 3);
+  r = await api('POST', 'delete', '', { p: '/', names: ['public_html'] }); assert.equal(JSON.parse(r.text).deleted, 0, 'core folder is protected');
+  r = await call('GET', '/files/api/list?site=nope.example&p=/', { jar: A }); assert.equal(r.status, 400);
+  r = await call('GET', '/files/api/list?site=example.com&p=/', { jar: jar() }); assert.ok(r.status === 302 || r.status === 401);
+  if (process.env.HP_E2E_HOLD) { fs.writeFileSync(process.env.HP_E2E_HOLD, JSON.stringify({ port: PORT, cookie: A.cookie, home })); await new Promise((res) => { const w = setInterval(() => { if (!fs.existsSync(process.env.HP_E2E_HOLD)) { clearInterval(w); res(); } }, 500); }); }
 
   /* ---------- release updater UI (no signing key in this checkout, and no GitHub access needed) ---------- */
   r = await call('GET', '/updates', { jar: A }); assert.ok(r.text.includes('HostPanel release') && r.text.includes('Not checked yet'));
