@@ -1,5 +1,9 @@
 'use strict';
+<<<<<<< HEAD
 // HostPanel 1.1.3 - web server and pages.
+=======
+// HostPanel 1.1.4 - web server and pages.
+>>>>>>> 6ea1e6b (Release HostPanel v1.1.4)
 const express = require('express');
 const session = require('express-session');
 const https = require('https');
