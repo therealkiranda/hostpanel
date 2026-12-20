@@ -1,4 +1,4 @@
-/* HostPanel file manager (1.1.7). Plain ES6, no dependencies. Every piece of text from the server or a file name is
+/* HostPanel file manager (1.1.8). Plain ES6, no dependencies. Every piece of text from the server or a file name is
    put in the page with textContent, never as HTML. Works with mouse, keyboard and touch (long-press = context menu). */
 (function () {
   'use strict';

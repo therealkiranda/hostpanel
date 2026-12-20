@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.7
+# 🚀 HostPanel 1.1.8
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -329,6 +329,14 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Let's Encrypt is manual** (like CloudPanel): new websites and App Installer sites no longer request a certificate. Open *Manage -> SSL certificate* and press *Issue certificate* when the DNS points to the server. New sites answer on port 443 with the shared self-signed certificate until then, so Cloudflare "Full" and direct https:// visits no longer fail with 525 / QUIC errors.
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
+
+## Version 1.1.8
+- Release version metadata is now consistent across the package, installer and UI assets.
+- Billing API ping and OpenAPI version regression tests now read the package version instead of pinning an old release number.
+- Source checks now validate the current 1.1.8 package version.
+- File-operation workers retain the host service PATH while appending standard system paths, so archive utilities resolve correctly on Termux and standard Linux hosts.
+- Hard-link-specific safety tests skip only when the host filesystem explicitly denies hard-link creation; they still run on supported filesystems.
+- Includes the v1.1.7 PHP-FPM pool safety improvements and the merged v1.1.6 compatibility fixes.
 
 ## Version 1.1.7
 - Includes the interim 1.1.6 build (installed by file copy on some servers, never tagged): it is replaced by this release, so panels that already show 1.1.6 now see an update.

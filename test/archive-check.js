@@ -24,8 +24,17 @@ const withLink = build('link', (d) => { mk(d, 'site/public_html/a'); fs.symlinkS
 assert.throws(() => check(withLink, 'site'), /symlink/);
 assert.ok(check(withLink, 'site', { allowSymlinks: true }), 'site restore tolerates plain symlinks');
 
-const hard = build('hard', (d) => { mk(d, 'site/a'); fs.linkSync(path.join(d, 'site/a'), path.join(d, 'site/b')); });
-assert.throws(() => check(hard, 'site', { allowSymlinks: true }), /forbidden entry type/);
+let hardLinksSupported = true;
+const hard = build('hard', (d) => {
+  mk(d, 'site/a');
+  try { fs.linkSync(path.join(d, 'site/a'), path.join(d, 'site/b')); }
+  catch (e) {
+    if (['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP'].includes(e.code)) hardLinksSupported = false;
+    else throw e;
+  }
+});
+if (hardLinksSupported) assert.throws(() => check(hard, 'site', { allowSymlinks: true }), /forbidden entry type/);
+else console.log('archive hard-link case skipped: this filesystem does not permit hard links');
 
 const wrongTop = build('top', (d) => { mk(d, 'other/a'); }, ['other']);
 assert.throws(() => check(wrongTop, 'site'), /outside "site\/"/);

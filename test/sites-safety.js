@@ -62,11 +62,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.match(j.log, /Archive looks safe/);
 
   // a booby-trapped archive is refused before anything is deleted
-  const evilSrc = T + '/evil/' + user; fs.mkdirSync(evilSrc + '/public_html', { recursive: true }); fs.writeFileSync(evilSrc + '/public_html/a', 'x'); fs.linkSync(evilSrc + '/public_html/a', evilSrc + '/public_html/b');
-  const evil = 'site-ex.com-20200101000000.tar.gz'; execFileSync('tar', ['-czf', c.P.BACKUPS + '/' + evil, '-C', T + '/evil', user]);
-  put('public_html/marker.txt', 'still here');
-  S.restoreBackup(evil, 'ex.com'); j = await wait(); assert.notEqual(j.code, 0); assert.match(j.log, /ARCHIVE REJECTED/);
-  assert.equal(fs.readFileSync(home + '/public_html/marker.txt', 'utf8'), 'still here', 'live site untouched when the archive is rejected');
+  const evilSrc = T + '/evil/' + user; fs.mkdirSync(evilSrc + '/public_html', { recursive: true }); fs.writeFileSync(evilSrc + '/public_html/a', 'x');
+  let hardLinksSupported = true;
+  try { fs.linkSync(evilSrc + '/public_html/a', evilSrc + '/public_html/b'); }
+  catch (e) {
+    if (['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP'].includes(e.code)) hardLinksSupported = false;
+    else throw e;
+  }
+  if (hardLinksSupported) {
+    const evil = 'site-ex.com-20200101000000.tar.gz'; execFileSync('tar', ['-czf', c.P.BACKUPS + '/' + evil, '-C', T + '/evil', user]);
+    put('public_html/marker.txt', 'still here');
+    S.restoreBackup(evil, 'ex.com'); j = await wait(); assert.notEqual(j.code, 0); assert.match(j.log, /ARCHIVE REJECTED/);
+    assert.equal(fs.readFileSync(home + '/public_html/marker.txt', 'utf8'), 'still here', 'live site untouched when the archive is rejected');
+  } else console.log('site-restore hard-link case skipped: this filesystem does not permit hard links');
   assert.throws(() => S.restoreBackup('../../etc/passwd', 'x'), /Backup not found/);
 
   /* ---- database restore validates archive and disk before safety dump/import ---- */
