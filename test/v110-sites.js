@@ -31,7 +31,7 @@ assert(sites.includes('function importSsl(') && sites.includes('The private key 
 assert(sites.includes("sslMode: 'custom'") && sites.includes('function rebuildNginx('));
 assert(server.includes("app.post('/sites/ssl/import'") && server.includes("app.post('/sites/nginx/rebuild'"));
 assert(server.includes("req.path === '/sites/ssl/import'"));
-assert(server.includes("app.post('/files/move'") && server.includes('automatically moves its contents up one level'));
+assert(server.includes("app.post('/files/move'") && (server + fs.readFileSync(path.join(__dirname, '..', 'lib/routes/files.js'), 'utf8')).includes('automatically moves its contents up one level'));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-fm-'));
 try {
   const web = path.join(home, 'public_html');
@@ -47,4 +47,4 @@ try {
   assert.strictEqual(fs.readFileSync(path.join(web, 'style.css'), 'utf8'), 'body{}');
   assert(!fs.existsSync(path.join(web, 'example')), 'single top-level archive folder is flattened instead of retained');
 } finally { fs.rmSync(home, { recursive: true, force: true }); }
-console.log('HostPanel 1.1.1 SSH, SSL import, Nginx repair and ZIP flatten tests passed.');
+console.log('HostPanel 1.1.x SSH, SSL import, Nginx repair and ZIP flatten tests passed.');
