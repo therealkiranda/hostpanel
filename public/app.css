@@ -531,3 +531,7 @@ textarea.ed { min-height: 320px; white-space: pre; tab-size: 2; overflow: auto; 
   .fm2-ed { height: 50vh; }
 }
 .fm2-gone { display: none !important; }
+
+/* HostPanel 1.1.4 - file manager menu: touch-friendly, never scrolls the page behind it */
+.fm2-menu { touch-action: manipulation; -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
+.fm2-menu button.cancel { color: var(--muted); margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; text-align: center; }

@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.4
+# 🚀 HostPanel 1.1.5
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -324,6 +324,11 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Let's Encrypt is manual** (like CloudPanel): new websites and App Installer sites no longer request a certificate. Open *Manage -> SSL certificate* and press *Issue certificate* when the DNS points to the server. New sites answer on port 443 with the shared self-signed certificate until then, so Cloudflare "Full" and direct https:// visits no longer fail with 525 / QUIC errors.
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
+
+## Version 1.1.5
+- **File manager menu fixed.** The right-click / press-and-hold / ⋯ menu no longer closes the instant it opens. Causes fixed: a late "click" after lifting your finger from a long press, and phone address-bar scroll/resize events, both closed the menu. The menu now closes only when you start a new press outside it, press Escape, or really scroll the page on a computer. On phones and tablets it is a bottom sheet with a **Close** button.
+- **Extract** is now a button in the selection bar (select a ZIP/TAR file and tap **Extract**), as well as in the menu (Extract... / Extract here) and on tap/double-click. Success message shows how many items were extracted.
+- Assets are versioned by the panel version, so browsers pick up the new file manager after updating.
 
 ## Version 1.1.4
 - File manager: the **Upload** button now opens the file chooser directly (one tap on a phone or tablet), with a separate **Upload folder** button on computers. Upload errors are also shown as a message, not only in the progress panel. The hidden file inputs are no longer `display:none`, which some mobile browsers handle badly.

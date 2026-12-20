@@ -1,4 +1,4 @@
-/* HostPanel file manager (1.1.2). Plain ES6, no dependencies. Every piece of text from the server or a file name is
+/* HostPanel file manager (1.1.5). Plain ES6, no dependencies. Every piece of text from the server or a file name is
    put in the page with textContent, never as HTML. Works with mouse, keyboard and touch (long-press = context menu). */
 (function () {
   'use strict';
@@ -226,7 +226,7 @@
       h('span', { class: 'c-act' }, h('button', { type: 'button', class: 'dots', 'aria-label': 'Actions for ' + it.n, text: '\u22EF', onclick: function (e) { e.stopPropagation(); if (!S.sel.has(it.n)) { S.sel.clear(); S.sel.add(it.n); S.last = it.n; paintSel(); } var b = e.currentTarget.getBoundingClientRect(); openMenu(e, itemMenu(), { x: b.right, y: b.bottom, right: true }); } })));
     r.addEventListener('click', function (e) { rowClick(e, it); });
     r.addEventListener('dblclick', function (e) { if (!coarse) { e.preventDefault(); openItem(it); } });
-    r.addEventListener('contextmenu', function (e) { e.preventDefault(); if (Date.now() - lpAt < 700) return; rowMenu(e, it, e.clientX, e.clientY); });
+    r.addEventListener('contextmenu', function (e) { e.preventDefault(); if (lpActive || Date.now() - lpAt < 1500) return; if (coarse) { lpAt = Date.now(); lpEndAt = lpAt; } rowMenu(e, it, e.clientX, e.clientY, coarse); });
     attachLongPress(r, it);
     if (!it.rel) attachDrag(r, it);
     return r;
@@ -270,7 +270,7 @@
     S.last = n; paintSel();
   }
   function rowClick(e, it) {
-    if (Date.now() - lpAt < 700) return;
+    if (lpActive || recentLift()) return;
     if (e.target.closest('.dots') || e.target.type === 'checkbox') return;
     if (e.shiftKey && S.last) {
       var list = (S.found || sorted()).map(function (i) { return i.n; }), a = list.indexOf(S.last), b = list.indexOf(it.n);
@@ -285,28 +285,38 @@
     el.sel.textContent = '';
     var many = n > 1, one = !many && selItems()[0];
     el.sel.appendChild(h('span', { class: 'cnt', text: n + ' selected' }));
+    if (one && kind(one) === 'a') el.sel.appendChild(btn('Extract', 'primary', function () { extractDialog(one); }));
     [['Copy', doCopy], ['Cut', doCut], ['Compress', function () { doCompress(); }], ['Delete', doDelete, 'danger']].forEach(function (b) { el.sel.appendChild(btn(b[0], b[2] || '', b[1])); });
     el.sel.appendChild(btn('More', '', function (e) { var r = e.currentTarget.getBoundingClientRect(); openMenu(e, itemMenu(), { x: r.left, y: r.bottom }); }));
     el.sel.appendChild(btn('Clear', 'ghost', clearSel));
   }
 
   // ---------- context menu (right click, long press, per-row button) ----------
-  var lpAt = 0;
-  function attachLongPress(r, it) {
+  // Touch gestures. A long press opens the menu while the finger is still down. When the finger lifts, the browser may
+  // send a "click" to whatever is under it - that late click must never close the menu or press a menu item.
+  var lpActive = false, lpAt = 0, lpEndAt = 0;
+  var recentLift = function () { return Date.now() - lpEndAt < 700; };
+  var liftSeen = function () { if (lpActive) { lpActive = false; lpEndAt = Date.now(); } };
+  document.addEventListener('touchend', liftSeen, true);
+  document.addEventListener('touchcancel', liftSeen, true);
+  function onLongPress(node, skip, fire) {
     var timer = null, sx = 0, sy = 0;
     var cancel = function () { clearTimeout(timer); timer = null; };
-    r.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || e.target.closest('.dots,input')) return;
+    node.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1 || skip(e.target)) return;
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; cancel();
-      timer = setTimeout(function () { timer = null; lpAt = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {} rowMenu(null, it, sx, sy); }, 500);
+      timer = setTimeout(function () { timer = null; lpActive = true; lpAt = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {} fire(sx, sy); }, 500);
     }, { passive: true });
-    r.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) cancel(); }, { passive: true });
-    r.addEventListener('touchend', cancel); r.addEventListener('touchcancel', cancel);
+    node.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (t && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) cancel(); }, { passive: true });
+    node.addEventListener('touchend', cancel); node.addEventListener('touchcancel', cancel);
   }
-  function rowMenu(e, it, x, y) {
+  function attachLongPress(r, it) {
+    onLongPress(r, function (t) { return !!(t.closest && t.closest('.dots,input')); }, function (x, y) { rowMenu(null, it, x, y, true); });
+  }
+  function rowMenu(e, it, x, y, touch) {
     if (!S.sel.has(it.n)) { S.sel.clear(); S.sel.add(it.n); }
     S.last = it.n; paintSel();
-    openMenu(e, itemMenu(), { x: x, y: y });
+    openMenu(e, itemMenu(), { x: x, y: y }, !!touch);
   }
   function itemMenu() {
     var items = selItems(), n = items.length, m = [];
@@ -339,20 +349,26 @@
     m.push({ t: 'Select all', f: selectAll }, { t: 'Refresh', f: function () { load(S.path, true); } });
     return m;
   }
-  var menuOpen = false, openEvt = null;
-  function openMenu(e, items, pos) {
-    closeMenu(); openEvt = e || null;
+  var menuOpen = false, menuAt = 0, menuW = 0;
+  function openMenu(e, items, pos, touch) {
+    closeMenu();
     el.menu.textContent = '';
-    var sheet = window.innerWidth <= 700;
+    var sheet = !!touch || coarse || window.innerWidth <= 700;
     el.menu.className = 'fm2-menu' + (sheet ? ' sheet' : '');
     if (sheet) {
-      var one = selItems(); var title = one.length === 1 ? one[0].n : (one.length ? one.length + ' items selected' : 'This folder');
+      var sel = selItems(); var title = sel.length === 1 ? sel[0].n : (sel.length ? sel.length + ' items selected' : 'This folder');
       el.menu.appendChild(h('div', { class: 'ttl', text: title }));
     }
     items.forEach(function (it) {
       if (it.sep) { el.menu.appendChild(h('div', { class: 'sep', role: 'separator' })); return; }
-      el.menu.appendChild(h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', text: it.t, onclick: function (ev) { ev.stopPropagation(); if (Date.now() - lpAt < 700) return; closeMenu(); it.f(); } }));
+      el.menu.appendChild(h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', text: it.t, onclick: function (ev) {
+        ev.stopPropagation();
+        if (Date.now() - menuAt < 200 || lpActive || recentLift()) return;   // ignore the click that belongs to the press that opened the menu
+        closeMenu(); it.f();
+      } }));
     });
+    if (sheet) el.menu.appendChild(h('button', { type: 'button', class: 'cancel', text: 'Close', onclick: function (ev) { ev.stopPropagation(); if (Date.now() - menuAt < 200 || lpActive || recentLift()) return; closeMenu(); } }));
+    menuAt = Date.now(); menuW = window.innerWidth;
     el.menu.hidden = false; menuOpen = true;
     if (!sheet) {
       var w = el.menu.offsetWidth, hgt = el.menu.offsetHeight, x = pos.x, y = pos.y;
@@ -361,21 +377,21 @@
       if (y + hgt > window.innerHeight - 6) y = Math.max(6, window.innerHeight - hgt - 6);
       el.menu.style.left = Math.max(6, x) + 'px'; el.menu.style.top = y + 'px';
     } else { el.menu.style.left = ''; el.menu.style.top = ''; }
-    var f = el.menu.querySelector('button'); if (f && !coarse) f.focus();
+    var f = el.menu.querySelector('button'); if (f && !sheet) { try { f.focus({ preventScroll: true }); } catch (x2) { f.focus(); } }
   }
   function closeMenu() { if (!menuOpen) return; menuOpen = false; el.menu.hidden = true; el.menu.textContent = ''; }
-  document.addEventListener('click', function (e) { if (menuOpen && e !== openEvt && Date.now() - lpAt > 700 && !el.menu.contains(e.target)) closeMenu(); });
-  document.addEventListener('scroll', function () { if (menuOpen && window.innerWidth > 700) closeMenu(); }, true);
-  window.addEventListener('resize', closeMenu);
-  el.list.addEventListener('contextmenu', function (e) { if (e.target.closest('.it')) return; e.preventDefault(); if (e.target.closest('.fm2-head')) return; clearSel(); openMenu(e, bgMenu(), { x: e.clientX, y: e.clientY }); });
+  // The menu closes when a NEW press starts outside it (never on "click", which can arrive late after a long press),
+  // on Escape, or when the page really scrolls or changes width. Scroll and resize are ignored right after opening and on phones
+  // (the address bar showing or hiding fires resize and scroll events all the time).
+  function outside(e) { if (!menuOpen || Date.now() - menuAt < 300 || el.menu.contains(e.target)) return; closeMenu(); }
+  if (window.PointerEvent) document.addEventListener('pointerdown', outside, true);
+  else { document.addEventListener('mousedown', outside, true); document.addEventListener('touchstart', outside, true); }
+  document.addEventListener('scroll', function () { if (menuOpen && !el.menu.classList.contains('sheet') && Date.now() - menuAt > 400) closeMenu(); }, true);
+  window.addEventListener('resize', function () { if (menuOpen && Date.now() - menuAt > 400 && window.innerWidth !== menuW) closeMenu(); });
+  el.list.addEventListener('contextmenu', function (e) { if (e.target.closest('.it')) return; e.preventDefault(); if (e.target.closest('.fm2-head')) return; if (lpActive || Date.now() - lpAt < 1500) return; clearSel(); openMenu(e, bgMenu(), { x: e.clientX, y: e.clientY }, coarse); });
   // long press on empty space (touch) opens the folder menu
-  (function () {
-    var t = null, sx, sy;
-    el.list.addEventListener('touchstart', function (e) { if (e.target.closest('.it,.fm2-head') || e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; t = setTimeout(function () { lpAt = Date.now(); clearSel(); openMenu(null, bgMenu(), { x: sx, y: sy }); }, 600); }, { passive: true });
-    var c = function () { clearTimeout(t); };
-    el.list.addEventListener('touchmove', c, { passive: true }); el.list.addEventListener('touchend', c); el.list.addEventListener('touchcancel', c);
-  })();
-  el.list.addEventListener('click', function (e) { if (!e.target.closest('.it,.fm2-head') && !menuOpen) clearSel(); });
+  onLongPress(el.list, function (t) { return !!(t.closest && t.closest('.it,.fm2-head')); }, function (x, y) { clearSel(); openMenu(null, bgMenu(), { x: x, y: y }, true); });
+  el.list.addEventListener('click', function (e) { if (lpActive || recentLift()) return; if (!e.target.closest('.it,.fm2-head')) clearSel(); });
 
   // ---------- opening things ----------
   function openItem(it) {
@@ -489,7 +505,7 @@
   function extractNow(it, folder, flatten, overwrite) {
     toast('Extracting ' + it.n + '...');
     return api('extract', { body: { path: itemPath(it), dest: parentOf(itemPath(it)), folder: folder || '', flatten: flatten || 'auto', overwrite: overwrite !== false } }).then(function (r) {
-      after('Extracted ' + (r.files !== undefined ? r.files + ' file' + (r.files === 1 ? '' : 's') : 'archive') + (r.flattened ? ' (folder contents moved up one level)' : ''));
+      after('Extracted ' + (r.moved !== undefined ? r.moved + ' item' + (r.moved === 1 ? '' : 's') : 'archive') + (r.flattened ? ' (folder contents moved up one level)' : '') + (r.skipped ? ', ' + r.skipped + ' skipped (already exist)' : ''));
     }).catch(fail);
   }
   function extractDialog(it) {
