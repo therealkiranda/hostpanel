@@ -7,7 +7,7 @@ process.env.HP_BASE = T + '/base'; process.env.HP_HOMES = T + '/homes'; process.
 fs.mkdirSync(T + '/base/data', { recursive: true }); fs.mkdirSync(T + '/homes'); fs.mkdirSync(T + '/nginx/sites-available', { recursive: true });
 // a fake nginx that rejects any file containing BADDIRECTIVE, and a fake systemctl
 fs.mkdirSync(T + '/bin');
-fs.writeFileSync(T + '/bin/nginx', '#!/bin/sh\nif [ "$1" = "-t" ] && grep -rqs BADDIRECTIVE "' + T + '/nginx/sites-available"; then echo "nginx: [emerg] unknown directive \\"BADDIRECTIVE\\"" >&2; exit 1; fi\nexit 0\n', { mode: 0o755 });
+fs.writeFileSync(T + '/bin/nginx', '#!/bin/sh\nif [ "$1" = "-V" ]; then echo \"nginx version: nginx/1.26.3 --with-http_v3_module\" >&2; exit 0; fi\nif [ "$1" = "-t" ] && grep -rqs BADDIRECTIVE "' + T + '/nginx/sites-available"; then echo "nginx: [emerg] unknown directive \\"BADDIRECTIVE\\"" >&2; exit 1; fi\nexit 0\n', { mode: 0o755 });
 fs.writeFileSync(T + '/bin/systemctl', '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 process.env.PATH = T + '/bin' + path.delimiter + process.env.PATH;
 process.env.NODE_PATH = [process.env.NODE_PATH, path.join(__dirname, 'shims')].filter(Boolean).join(path.delimiter); require('module').Module._initPaths();
@@ -38,21 +38,23 @@ assert.ok(fs.readFileSync(file, 'utf8').startsWith('# Managed by HostPanel'));
 let v = S.getVhost('example.com');
 assert.equal(v.custom, false); assert.equal(v.file, file); assert.ok(v.enabled, 'rebuild links the site into sites-enabled');
 assert.ok(v.generated.startsWith('# Custom virtual host for example.com'), 'editor default carries an honest banner');
+assert.ok(v.generated.includes('{{root}}') && v.generated.includes('{{nginx_access_log}}'), 'editor default exposes dynamic HostPanel placeholders');
 
 const mine = v.generated.replace('location / {', '# my tweak\n  location / {');
 assert.notEqual(mine, v.generated);
 let msg = S.saveVhost('example.com', mine.replace(/\n/g, '\r\n'));
 assert.match(msg, /validated with nginx -t/);
-assert.equal(fs.readFileSync(file, 'utf8'), mine, 'CRLF is normalised and the text is written exactly');
+assert.equal(fs.readFileSync(file, 'utf8'), S.renderCustomVhost(c.load().sites[0], mine), 'placeholders are rendered before Nginx receives the configuration');
 assert.equal(S.getVhost('example.com').custom, true);
+assert.equal(S.getVhost('example.com').content, mine, 'the editor reopens the saved placeholder template, not rendered server paths');
 assert.equal(c.load().sites[0].customVhost, mine);
 // a custom file survives every regeneration (SSL issue, PHP change...), but a suspension always wins
-assert.equal(S.nginxConf(c.load().sites[0]), mine);
+assert.equal(S.nginxConf(c.load().sites[0]), S.renderCustomVhost(c.load().sites[0], mine));
 assert.match(S.nginxConf(Object.assign({}, c.load().sites[0], { suspended: true })), /temporarily suspended/);
 
 // nginx refuses: the old file is restored, nothing is remembered
 assert.throws(() => S.saveVhost('example.com', mine + '\nserver { BADDIRECTIVE on; }\n'), /unknown directive/);
-assert.equal(fs.readFileSync(file, 'utf8'), mine, 'rejected edit rolled back');
+assert.equal(fs.readFileSync(file, 'utf8'), S.renderCustomVhost(c.load().sites[0], mine), 'rejected edit rolled back to the rendered active vhost');
 assert.equal(c.load().sites[0].customVhost, mine);
 
 // basic input rules
@@ -74,6 +76,21 @@ assert.ok(fs.readFileSync(file, 'utf8').startsWith('# Managed by HostPanel'));
 msg = S.saveVhost('example.com', S.getVhost('example.com').generated);
 assert.match(msg, /stays managed/); assert.equal(c.load().sites[0].customVhost, undefined);
 assert.ok(fs.readFileSync(file, 'utf8').startsWith('# Managed by HostPanel'));
+
+/* ---- document root changes are confined to the site's own home and revalidated ---- */
+fs.mkdirSync(site.home + '/public_html/public', { recursive: true });
+msg = S.setWebRoot('example.com', 'public_html/public');
+assert.match(msg, /Web root updated/);
+assert.equal(c.load().sites[0].docroot, site.home + '/public_html/public');
+assert.ok(fs.readFileSync(file, 'utf8').includes('root ' + site.home + '/public_html/public;'));
+assert.throws(() => S.setWebRoot('example.com', '../outside'), /invalid path segment/);
+assert.throws(() => S.setWebRoot('example.com', 'public_html/missing'), /does not exist/);
+fs.mkdirSync(T + '/le/live/example.com', { recursive: true });
+fs.writeFileSync(T + '/le/live/example.com/fullchain.pem', 'test-cert'); fs.writeFileSync(T + '/le/live/example.com/privkey.pem', 'test-key');
+const siteDb = c.load(); siteDb.sites[0].ssl = true; siteDb.sites[0].sslMode = 'letsencrypt'; c.save(siteDb);
+msg = S.setHttp3('example.com', true); assert.match(msg, /UDP port 443/);
+assert.ok(fs.readFileSync(file, 'utf8').includes('http3 on;')); assert.equal(c.load().sites[0].http3, true);
+S.setHttp3('example.com', false); assert.ok(!fs.readFileSync(file, 'utf8').includes('http3 on;'));
 
 /* ---- routes: administrator only, and the draft is kept when nginx says no ---- */
 const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');

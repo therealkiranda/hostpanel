@@ -150,9 +150,9 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   assert.equal((await call('GET', '/sites/manage?domain=nope.example', { jar: A })).status, 302);
   // manual Nginx vhost editor: shown to the administrator with the real/default file, and a rejected edit is not lost
-  r = await call('GET', '/sites/manage?domain=example.com', { jar: A });
+  r = await call('GET', '/sites/manage?domain=example.com&tab=vhost', { jar: A });
   assert.ok(r.text.includes('Nginx configuration (vhost)') && r.text.includes('action="/sites/vhost/save"') && r.text.includes('Custom virtual host for example.com'), 'vhost editor card');
-  r = await post(A, '/sites/vhost/save', { domain: 'example.com', content: '   ' }); assert.equal(r.status, 302);
+  r = await post(A, '/sites/vhost/save', { domain: 'example.com', tab: 'vhost', content: '   ' }); assert.equal(r.status, 302);
   r = await call('GET', r.headers.location.split('#')[0], { jar: A });
   assert.ok(/The configuration is empty/.test(r.text) && r.text.includes('Your last edit was not saved'), 'rejected edit is explained and shown again');
   r = await call('GET', '/sites/manage?domain=example.com', { jar: A }); assert.ok(!r.text.includes('Your last edit was not saved'), 'the draft is shown once');

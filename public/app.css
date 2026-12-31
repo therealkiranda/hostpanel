@@ -535,3 +535,17 @@ textarea.ed { min-height: 320px; white-space: pre; tab-size: 2; overflow: auto; 
 /* HostPanel 1.1.4 - file manager menu: touch-friendly, never scrolls the page behind it */
 .fm2-menu { touch-action: manipulation; -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
 .fm2-menu button.cancel { color: var(--muted); margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; text-align: center; }
+
+/* Per-website navigation: compact, touch-friendly tabs instead of a long settings page. */
+.site-tabs{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:6px 2px 12px;margin:0 0 14px;border-bottom:1px solid var(--line);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.site-tab{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:9px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;background:var(--card)}
+.site-tab:hover,.site-tab.active{color:var(--text);border-color:var(--accent);background:var(--soft)}
+@media(max-width:700px){.site-tabs{margin-left:-4px;margin-right:-4px;padding-left:4px;padding-right:4px}.site-tab{min-height:42px;padding:0 12px;font-size:12px}.site-tabs::-webkit-scrollbar{display:none}}
+
+/* Dashboard resource history */
+.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.metric-card{min-width:0;padding:14px 15px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
+.metric-head{display:flex;align-items:center;justify-content:space-between;font-size:13px}.metric-head strong{font-size:21px;font-variant-numeric:tabular-nums}
+.metric-chart{display:block;width:100%;height:auto;margin-top:8px;overflow:visible}.metric-grid path{fill:none;stroke:var(--line);stroke-width:1}.metric-line{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.metric-line.memory{stroke:#16a085}.metric-line.disk{stroke:#d08a28}.metric-foot{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+.range-links{display:flex;gap:5px}.range-link{padding:5px 9px;border:1px solid var(--line);border-radius:7px;text-decoration:none;color:var(--muted);font-size:12px}.range-link.active{background:var(--soft);color:var(--text);border-color:var(--accent)}
+@media(max-width:760px){.metric-grid{grid-template-columns:1fr}.metric-card{padding:12px}}

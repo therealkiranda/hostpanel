@@ -15,12 +15,14 @@ if (process.getuid && process.getuid() === 0 && !process.env.HP_APPS_CHILD) { //
   process.exit(r.status === null ? 1 : r.status);
 }
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-apps-')); fs.chmodSync(T, 0o777);
-process.env.HP_BASE = T + '/base'; process.env.HP_HOMES = T + '/homes'; process.env.HP_CRED = T + '/cred.txt';
+process.env.HP_BASE = T + '/base'; process.env.HP_HOMES = T + '/homes'; process.env.HP_CRED = T + '/cred.txt'; process.env.HP_NGINX = T + '/nginx';
 process.env.NODE_PATH = [process.env.NODE_PATH, path.join(__dirname, 'shims')].filter(Boolean).join(path.delimiter); require('module').Module._initPaths();
 const bin = T + '/bin'; fs.mkdirSync(bin);
+fs.mkdirSync(T + '/nginx/sites-available', { recursive: true }); fs.mkdirSync(T + '/nginx/sites-enabled', { recursive: true });
 const stub = (n, body) => fs.writeFileSync(bin + '/' + n, '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
 const mlog = T + '/mysql.log';
 stub('mysql', 'IN=$(cat); echo "$IN" >> "' + mlog + '"\ncase "$IN" in *"SHOW DATABASES"*|*"mysql.user"*) ;; esac');
+stub('nginx', 'exit 0'); stub('systemctl', 'exit 0');
 process.env.PATH = bin + ':' + process.env.PATH;
 fs.mkdirSync(T + '/homes');
 const phpBinary = spawnSync('which', ['php'], { encoding: 'utf8' }).stdout.trim();
@@ -81,6 +83,9 @@ const sh = (f) => fs.readdirSync(f).sort();
   assert.deepEqual(sh(home + '/tmp'), ['wpcli-calls.log'], 'installer temp folder removed'); assert.match(fs.readFileSync(home + '/tmp/wpcli-calls.log', 'utf8'), /HOME=.*\/tmp\/hp-install-/);
   assert.match(j.log, /DONE: WordPress 6\.8\.3 is ready/); assert.match(j.log, /Admin: https:\/\/example\.com\/wp-admin\//);
   assert.ok(!c.load().sites[0].autoSsl || true);
+  const wpVhost = fs.readFileSync(T + '/nginx/sites-available/example.com.conf', 'utf8');
+  assert.match(wpVhost, /wp-content\/\(\?:uploads/);
+  assert.match(wpVhost, /fastcgi_pass unix:\/run\/php\/nobody\.sock;/, 'WordPress activation regenerates the dedicated secure Nginx template');
   // installing again in the same place is refused, with no side effects
   await assert.rejects(() => apps.start(form()), /already installed/); assert.equal(c.load().dbs.length, 1);
 

@@ -1,4 +1,4 @@
-# 🚀 HostPanel 1.1.8
+# 🚀 HostPanel 1.1.9
 
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
@@ -330,13 +330,20 @@ This release has undergone extensive dry-run verification (form validations, ses
 - **Branded dialogs**: confirm / type-to-confirm / prompt / upload-error pop-ups are now HostPanel-styled modals (keyboard accessible, light and dark) instead of browser pop-ups.
 - Release workflow runs scripts through `bash`; `install.sh` firewall step no longer stops under `pipefail`.
 
-## Version 1.1.8
-- Release version metadata is now consistent across the package, installer and UI assets.
-- Billing API ping and OpenAPI version regression tests now read the package version instead of pinning an old release number.
-- Source checks now validate the current 1.1.8 package version.
-- File-operation workers retain the host service PATH while appending standard system paths, so archive utilities resolve correctly on Termux and standard Linux hosts.
-- Hard-link-specific safety tests skip only when the host filesystem explicitly denies hard-link creation; they still run on supported filesystems.
-- Includes the v1.1.7 PHP-FPM pool safety improvements and the merged v1.1.6 compatibility fixes.
+## Version 1.1.9
+- Website creation no longer requires a managed Node.js runtime for PHP, Laravel, WordPress, Python, reverse-proxy or static websites. Node.js selection and provisioning are limited to Node.js sites; existing non-Node site migrations no longer fail when Node.js is absent.
+- Static sites now return real 404 responses for missing files and do not use an unsafe global `/index.html` fallback that can cause redirect loops or hide broken assets.
+- Separate hardened Nginx templates are used for static HTML, PHP, Laravel and root WordPress installations, with correct PHP-FPM socket routing and static asset handling.
+- Vhost editor defaults expose dynamic `{{root}}`, `{{php_socket}}`, `{{ssl_certificate}}`, `{{ssl_certificate_key}}`, `{{nginx_access_log}}` and `{{nginx_error_log}}` placeholders. Saved templates are rendered before Nginx validation/reload and keep their editable placeholders in the panel. Legacy site-root, PHP socket, SSL and log paths are reconciled when related site settings change.
+- Website management is organized into compact, mobile-friendly tabs. File Manager, Databases, Cron Jobs, Backups and Logs are opened in the context of the selected website instead of cluttering the global sidebar.
+- Nginx still validates changes with `nginx -t` and restores the previous active configuration if validation fails.
+- Regression coverage added for Node.js-independent site provisioning, static 404 behaviour, template selection, vhost placeholders and website navigation.
+- Site Settings now supports a validated document-root change inside the website home, with symlink escape protection and Nginx rollback.
+- Database and backup pages can be opened in the selected website context; backup lists are filtered to that website and its databases.
+- Website lists show a basic health state (application running/stopped, missing static index, unavailable PHP-FPM socket), and common Nginx/PHP log errors display plain-language diagnostic hints.
+- The dashboard stores one resource sample per minute for seven days, shows CPU/memory/disk history over 30 minutes, 24 hours or seven days, displays the instance hostname/IP, and refreshes while open.
+- Per-site HTTP/3 can be enabled from SSL/TLS when the installed Nginx build includes the HTTP/3 module and a valid certificate is active. HostPanel generates QUIC listeners without duplicate `reuseport` directives across multiple site vhosts; UDP/443 must be permitted by the server and cloud firewalls.
+- A real-Nginx syntax test validates HTTP and HTTPS templates for every supported site type, including multiple simultaneous HTTP/3 vhosts when the module is available.
 
 ## Version 1.1.7
 - Includes the interim 1.1.6 build (installed by file copy on some servers, never tagged): it is replaced by this release, so panels that already show 1.1.6 now see an update.

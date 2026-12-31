@@ -1,0 +1,53 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const sites = fs.readFileSync(path.join(root, 'lib/sites.js'), 'utf8');
+const wizard = fs.readFileSync(path.join(root, 'lib/routes/wizard.js'), 'utf8');
+const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const ui = fs.readFileSync(path.join(root, 'lib/ui.js'), 'utf8');
+const pkg = require(path.join(root, 'package.json'));
+const os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-v119-metrics-'));
+process.env.HP_BASE = tmp;
+assert.strictEqual(pkg.version, '1.1.9');
+assert(sites.includes("const nodePath = s.type === 'node' && s.nodeVersion"), 'only Node.js websites get a Node runtime in their shell');
+assert(sites.includes("const profileChanged = s.type === 'node'"), 'non-Node sites must not require Node.js during migration');
+assert(sites.includes("if (type === 'node') {\n    const availableNode"), 'Node.js version is resolved only for Node.js sites');
+assert(wizard.includes("if (t.id === 'node')"), 'Node.js version selector must be Node.js-only');
+assert(!wizard.includes("field('Node.js version for shell and build tools'"), 'PHP/static forms must not show the Node runtime section');
+for (const name of ['site-static.tpl', 'site-php.tpl', 'site-laravel.tpl', 'site-wordpress.tpl']) {
+  assert(fs.existsSync(path.join(root, 'lib/tpl', name)), name + ' exists');
+}
+const staticTpl = fs.readFileSync(path.join(root, 'lib/tpl/site-static.tpl'), 'utf8');
+assert(staticTpl.includes('location = / { try_files /index.html =404; }'));
+assert(staticTpl.includes('location / { try_files $uri $uri/ =404; }'));
+assert(!staticTpl.includes('try_files $uri $uri/ /index.html;'));
+assert(!staticTpl.includes('fastcgi_pass'));
+assert(sites.includes("s.type === 'laravel' ? 'site-laravel.tpl'"));
+assert(fs.existsSync(path.join(root, 'lib/tpl/site-node.tpl')) && fs.existsSync(path.join(root, 'lib/tpl/site-python.tpl')));
+assert(sites.includes("wpRoot ? 'site-wordpress.tpl'"));
+assert(sites.includes('function renderCustomVhost(s, source)'));
+assert(sites.includes('function setHttp3(domain, enabled)') && sites.includes('function http3Available()'));
+assert(server.includes("app.post('/sites/http3'") && server.includes('HTTP/3 (QUIC)'));
+assert(server.includes('PHP-FPM unavailable') && server.includes('Missing index'));
+assert(server.includes('What this usually means'));
+assert(server.includes("app.post('/sites/webroot'"));
+for (const token of ['{{root}}', '{{php_socket}}', '{{ssl_certificate}}', '{{ssl_certificate_key}}', '{{nginx_access_log}}', '{{nginx_error_log}}']) {
+  assert(sites.includes(token), 'vhost placeholder ' + token + ' is supported');
+}
+assert(sites.includes('function setWebRoot(domain, relative)') && sites.includes('SITE_WEBROOT_CHANGED'));
+assert(server.includes("app.post('/sites/webroot'") && server.includes('Website document root'));
+assert(server.includes('class="site-tabs"') && server.includes("tab === 'vhost'"), 'site management has route-backed tabs');
+assert(!ui.includes("['/files', 'File Manager'"));
+assert(!ui.includes("['/databases', 'Databases'"));
+assert(!ui.includes("['/backups', 'Backups'"));
+assert(!ui.includes("['/cron', 'Cron Jobs'"));
+assert(server.includes('Resource history') && server.includes('metricChart(\'cpu\''), 'dashboard renders resource history charts');
+const sys = require('../lib/sys');
+const history = sys.recordMetrics();
+assert(history.length >= 1 && ['cpu', 'memory', 'disk'].every((k) => Number.isFinite(history[history.length - 1][k])));
+assert(sys.metricHistory('30m').length >= 1);
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log('HostPanel 1.1.9 website provisioning, vhost, static and site-navigation regressions passed.');

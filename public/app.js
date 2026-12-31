@@ -25,6 +25,9 @@
   d.addEventListener('click', function (e) { if (e.target.closest && !e.target.closest('.side') && !e.target.closest('[data-act=menu]')) closeMenu(); });
   d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !d.body.classList.contains('dlg-open')) closeMenu(); });
 
+  // Keep the live server dashboard current while it is open.
+  if ($('[data-dashboard]')) window.setTimeout(function () { window.location.reload(); }, 60000);
+
   // meters (CSP blocks style="" attributes, but setting styles from script is allowed)
   $$('[data-w]').forEach(function (el) { var v = Math.max(0, Math.min(100, parseFloat(el.getAttribute('data-w')) || 0)); requestAnimationFrame(function () { el.style.width = v + '%'; }); });
   $$('[data-p]').forEach(function (el) { el.style.setProperty('--p', Math.max(0, Math.min(100, parseFloat(el.getAttribute('data-p')) || 0))); });
